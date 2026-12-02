@@ -5,21 +5,35 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export async function waitFor(check, description) {
-  const deadline = Date.now() + 8000;
+export async function waitFor(check, description, { timeout = 8000, signal } = {}) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
+    signal?.throwIfAborted();
     try {
       const result = await check();
       if (result) return result;
     } catch {
       // Chrome puede estar reemplazando la página durante una navegación.
     }
-    await delay(50);
+    await delay(50, undefined, { signal });
   }
   throw new Error('No se completó: ' + description);
 }
 
 export async function startChrome() {
+  const linuxCI = process.platform === 'linux' && process.env.GITHUB_ACTIONS === 'true';
+  const flags = linuxCI ? ['--disable-dev-shm-usage'] : [];
+  try {
+    return await launchChrome(flags);
+  } catch (error) {
+    const sandboxFailure = /No usable sandbox|Failed to move to new namespace|SUID sandbox helper|Running as root without --no-sandbox/i;
+    if (!linuxCI || !sandboxFailure.test(error.cause?.stderr ?? '')) throw error;
+    console.warn('El sandbox de Chrome falló en el runner de GitHub. Se reintenta solo para la prueba local del runner.');
+    return launchChrome([...flags, '--no-sandbox']);
+  }
+}
+
+async function launchChrome(flags) {
   const base = resolve(tmpdir());
   const profile = await mkdtemp(join(base, 'siae-chrome-'));
   const executable = process.env.CHROME_BIN ||
@@ -27,14 +41,25 @@ export async function startChrome() {
       ? join(process.env.ProgramFiles, 'Google', 'Chrome', 'Application', 'chrome.exe')
       : 'google-chrome');
   const child = spawn(executable, [
-    '--headless', '--disable-gpu', '--no-first-run',
-    '--remote-debugging-port=0', '--user-data-dir=' + profile,
+    '--headless', '--disable-gpu', '--no-first-run', ...flags,
+    '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile,
     '--window-size=1280,930', 'about:blank',
-  ], { stdio: 'ignore', windowsHide: true });
-  const exited = once(child, 'exit').catch(() => undefined);
+  ], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  let stderr = '';
+  let reportedPort;
+  let spawnError;
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', chunk => {
+    stderr = (stderr + chunk).slice(-12000);
+    reportedPort ??= stderr.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
+  });
+  child.once('error', error => { spawnError = error; });
+  const exited = new Promise(resolveExit => child.once('close', (code, signal) => resolveExit({ code, signal })));
+  const startup = new AbortController();
   let socket;
 
   async function close() {
+    startup.abort();
     socket?.close();
     child.kill();
     await exited;
@@ -42,14 +67,21 @@ export async function startChrome() {
   }
 
   try {
-    const port = await Promise.race([
-      waitFor(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/)[0], 'arranque de Chrome'),
-      exited.then(() => { throw new Error('Chrome terminó antes de iniciar.'); }),
+    const page = await Promise.race([
+      waitFor(async () => {
+        const port = reportedPort ?? (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/)[0];
+        if (!/^\d+$/.test(port)) return;
+        const response = await fetch('http://127.0.0.1:' + port + '/json/list', {
+          signal: AbortSignal.any([startup.signal, AbortSignal.timeout(2000)]),
+        });
+        if (!response.ok) return;
+        const pages = await response.json();
+        return pages.find(target => target.type === 'page' && target.webSocketDebuggerUrl);
+      }, 'arranque de Chrome', { timeout: 30000, signal: startup.signal }),
+      exited.then(({ code, signal }) => {
+        throw spawnError ?? new Error(`Chrome terminó antes de iniciar (código ${code}, señal ${signal}).`);
+      }),
     ]);
-    const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list', {
-      signal: AbortSignal.timeout(4000),
-    })).json();
-    const page = pages.find(target => target.type === 'page');
     socket = new WebSocket(page.webSocketDebuggerUrl);
     await once(socket, 'open', { signal: AbortSignal.timeout(4000) });
 
@@ -87,7 +119,7 @@ export async function startChrome() {
       },
     };
   } catch (error) {
-    await close();
-    throw error;
+    await close().catch(cleanupError => console.warn('No se pudo limpiar el perfil de pruebas:', cleanupError.message));
+    throw new Error(`${error.message}\nChrome stderr:\n${stderr.trim() || '(sin salida)'}`, { cause: { stderr } });
   }
 }
