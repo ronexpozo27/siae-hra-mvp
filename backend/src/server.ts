@@ -5,6 +5,7 @@ import { authRouter } from './auth/router';
 import { createSessions } from './auth/session';
 import { authorizeModule } from './access/authorize';
 import { modules } from './access/modules';
+import { usersRouter } from './users/router';
 
 const frontendPath = resolve(__dirname, '../frontend/browser');
 
@@ -38,6 +39,7 @@ export function createApp() {
   for (const module of modules) {
     for (const path of module.api) app.use('/api/v1' + path, authorizeModule(sessions, module.id));
   }
+  app.use('/api/v1/users', usersRouter(database, sessions));
   app.use('/api/v1', (_request, response) => response.status(404).json({ error: 'Ruta no implementada.' }));
   app.use(express.static(frontendPath));
   app.get(['/login', '/acceso-denegado', ...modules.map(module => '/' + module.path)], (_request, response) => {

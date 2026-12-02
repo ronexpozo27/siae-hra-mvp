@@ -6,6 +6,7 @@ import { AuthComponent } from './auth';
 import { DashboardHome, DashboardLayout, ModuleView } from './dashboard';
 import { onlyAnonymous, requireModule } from './route-guards';
 import { SessionService } from './session.service';
+import { UsersComponent } from './users';
 
 const routes: Routes = [
   { path: 'login', component: AuthComponent, canActivate: [onlyAnonymous] },
@@ -16,7 +17,7 @@ const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'inicio' },
       ...modules.map(module => ({
         path: module.path,
-        component: module.id === 'home' ? DashboardHome : ModuleView,
+        component: module.id === 'home' ? DashboardHome : module.id === 'users' ? UsersComponent : ModuleView,
         canActivate: [requireModule(module.id)],
         data: { module: module.id },
       })),

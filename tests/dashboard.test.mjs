@@ -127,7 +127,27 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           return response.status;
         }))`,
       );
-      assert.deepEqual(statuses, apiPaths.map(([path]) => scenario.denied.includes(path) ? 403 : 404));
+      assert.deepEqual(statuses, apiPaths.map(([path]) => scenario.denied.includes(path) ? 403 : path === '/usuarios' ? 200 : 404));
+      if (scenario.role === 'ADMIN_TI') {
+        await navigate('/usuarios');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#users-password"))'), 'formulario de usuarios');
+        const fixture = 't006-ui-' + randomBytes(8).toString('hex');
+        try {
+          await ui.evaluate(`
+            (() => {
+              document.querySelector('#users-name').value = 'Cuenta ficticia';
+              document.querySelector('#users-username').value = ${JSON.stringify(fixture)};
+              document.querySelector('#users-password').value = ${JSON.stringify(password)};
+              document.querySelector('.users-panel form').requestSubmit();
+            })()
+          `);
+          await waitFor(() => ui.evaluate('document.querySelector(".users-panel [role=status]")?.textContent.includes("Registro guardado")'), 'alta desde Angular');
+          await ui.evaluate('Array.from(document.querySelectorAll(".users-panel button")).find(button => button.textContent.includes("Ver usuarios")).click()');
+          await waitFor(() => ui.evaluate(`document.querySelector(".users-table")?.textContent.includes(${JSON.stringify(fixture)})`), 'listado de usuarios');
+        } finally {
+          await pool.query('DELETE FROM siae_hra.users WHERE username = $1', [fixture]);
+        }
+      }
       if (scenario.denied.includes('/ordenes')) {
         assert.equal(await ui.evaluate(`
           fetch('/api/v1/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })

@@ -1,6 +1,6 @@
 # Tareas MVP
 
-Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y actualizar checkbox. CI debe mantenerse verde.
+Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la rama local `feat/mvp-final`, con pruebas locales y un commit por tarea. Posponer pushes, PR y GitHub Actions hasta T016. Conservar el workflow CI y las reglas de protección de `main`.
 
 ## T001 — Inicializar proyecto
 - [x] Angular, Express TypeScript, revisar demo y repo existente; no sobrescribir trabajo.
@@ -30,8 +30,9 @@ Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y 
 - Evidencia local: `npm run verify` pasó con 14 pruebas. Chrome validó los menús y tarjetas de los tres roles, el bloqueo de rutas directas, la recarga con sesión, el cierre de sesión y el diseño móvil. Express devolvió HTTP 401 sin sesión y 403 a los roles sin permiso. Se capturaron los tres dashboards con usuarios ficticios y el prototipo conservó su SHA-256.
 
 ## T006 — Usuarios
-- [ ] CRUD y protección último administrador.
+- [x] CRUD y protección último administrador.
 - Aceptación: Alta de cuenta permite login; restricciones verificadas.
+- Evidencia local: `npm run verify` pasó con 18 pruebas. Chrome verificó el alta y listado. Las cuentas de los tres roles iniciaron sesión. PostgreSQL rechazó duplicados, conservó un administrador ante bajas concurrentes y revocó las sesiones al cambiar rol o contraseña, desactivar o eliminar.
 
 ## T007 — Dos APIs reales de identidad
 - [ ] Adaptadores A principal y B respaldo secuencial; contratos, timeout y manejo de fallos; stubs para CI.
@@ -66,10 +67,10 @@ Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y 
 - Aceptación: Flujo de tres roles y persistencia comprobados.
 
 ## T015 — CD y Cloud Run
-- [ ] Dockerfile, secretos, migraciones, CD main, smoke y rollback.
-- Aceptación: Despliegue automático exitoso y URL HTTPS.
+- [ ] Preparar en local Dockerfile, secretos, migraciones, configuración de CD, smoke y rollback.
+- Aceptación: Configuración y compilación local verificadas. Activación y despliegue reservados para T016.
 
 ## T016 — Dominio y sustentación
-- [ ] Configurar DNS/TLS del dominio comprado y validar ambas apps.
-- Aceptación: Dominio HTTPS y guion de pruebas final aprobado.
+- [ ] Validación integral, publicación de la rama, PR final, CI/CD del monolito, merge protegido, despliegue y DNS/TLS del dominio. Coordinar el despliegue manual del simulador en API-T007.
+- Aceptación: CI y CD verdes, ambos servicios verificados, dominio HTTPS y guion de pruebas final aprobado.
 

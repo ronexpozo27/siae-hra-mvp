@@ -41,6 +41,12 @@ function localOrigin(request: Request): string | undefined {
   }
 }
 
+export function requestHasTrustedOrigin(request: Request): boolean {
+  const origin = authOrigin(process.env.APP_ORIGIN) ??
+    (!process.env.APP_ORIGIN && process.env.NODE_ENV !== 'production' ? localOrigin(request) : undefined);
+  return Boolean(origin && request.get('origin') === origin);
+}
+
 function publicUser(user: SessionUser): SessionUser {
   return { id: user.id, username: user.username, role: user.role };
 }
@@ -108,14 +114,20 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
     }
 
     const token = randomBytes(32).toString('base64url');
-    await database.query(`
-      WITH previous AS (
+    const inserted = await database.query(`
+      WITH eligible AS (
+        SELECT id FROM siae_hra.users WHERE id = $2 AND active AND password_hash = $5 AND role = $6 FOR SHARE
+      ), previous AS (
         UPDATE siae_hra.sessions SET revoked_at = now()
-        WHERE token_hash = $4 AND revoked_at IS NULL
+        WHERE token_hash = $4 AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM eligible)
       )
       INSERT INTO siae_hra.sessions (token_hash, user_id, expires_at)
-      VALUES ($1, $2, now() + $3::integer * interval '1 second')
-    `, [digest('session:' + token), user.id, ttl, tokenHash(request)]);
+      SELECT $1, id, now() + $3::integer * interval '1 second' FROM eligible
+    `, [digest('session:' + token), user.id, ttl, tokenHash(request), user.password_hash, user.role]);
+    if (!inserted.rowCount) {
+      response.status(401).json(invalid);
+      return;
+    }
 
     response.cookie(cookieName, token, { ...cookieOptions, maxAge: ttl * 1000 });
     response.json({ user: publicUser(user) });

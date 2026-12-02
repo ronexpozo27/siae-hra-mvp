@@ -1,0 +1,69 @@
+<h1>Usuarios</h1>
+<p class="breadcrumb">Panel institucional / Usuarios</p>
+<section class="panel users-panel" [attr.aria-busy]="busy()">
+  <div class="users-actions">
+    <button type="button" [class.secondary]="mode() !== 'create'" (click)="create()" [disabled]="busy()">Registrar usuario</button>
+    <button type="button" [class.secondary]="mode() === 'create'" (click)="list()" [disabled]="busy()">Ver usuarios</button>
+  </div>
+  @if (mode() === 'list') {
+    <h2>Registros</h2>
+    <form class="users-fields" (submit)="filter($event)">
+      <div><label for="users-query">Buscar en registros</label><input id="users-query" name="q" placeholder="Nombre o usuario" maxlength="120"></div>
+      <div><label for="users-role-filter">Rol</label><select id="users-role-filter" name="role"><option value="">Todos</option>
+        @for (role of roles; track role) { <option [value]="role">{{ labels[role] }}</option> }
+      </select></div>
+      <div><label for="users-active-filter">Estado</label><select id="users-active-filter" name="active"><option value="">Todos</option><option value="true">Activos</option><option value="false">Inactivos</option></select></div>
+      <div class="users-actions"><button type="submit" [disabled]="busy()">Filtrar</button></div>
+    </form>
+    <div class="users-table">
+      <table>
+        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>
+          @for (user of users(); track user.id) {
+            <tr><td>{{ user.displayName }}</td><td>{{ user.username }}</td><td>{{ labels[user.role] }}</td><td>{{ user.active ? 'Activo' : 'Inactivo' }}</td>
+              <td><div class="users-actions">
+                <button type="button" class="secondary" (click)="inspect(user.id, 'detail')" [disabled]="busy()">Ver</button>
+                <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()">Editar</button>
+                <button type="button" class="secondary" (click)="toggle(user)" [disabled]="busy() || user.id === me()?.id">{{ user.active ? 'Desactivar' : 'Activar' }}</button>
+                <button type="button" class="danger" (click)="remove(user)" [disabled]="busy() || user.id === me()?.id">Eliminar</button>
+              </div></td></tr>
+          } @empty { @if (!busy() && !error()) { <tr><td colspan="5">No hay registros.</td></tr> } }
+        </tbody>
+      </table>
+    </div>
+  } @else if (mode() === 'detail') {
+    @if (selected(); as user) {
+    <h2>Detalle</h2>
+    <dl class="users-fields">
+      <div><dt>Nombre</dt><dd>{{ user.displayName }}</dd></div>
+      <div><dt>Usuario</dt><dd>{{ user.username }}</dd></div>
+      <div><dt>Rol</dt><dd>{{ labels[user.role] }}</dd></div>
+      <div><dt>Estado</dt><dd>{{ user.active ? 'Activo' : 'Inactivo' }}</dd></div>
+    </dl>
+    <div class="users-actions">
+      <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()">Editar</button>
+      <button type="button" class="secondary" (click)="list()" [disabled]="busy()">Cerrar</button>
+    </div>
+    }
+  } @else {
+    <h2>{{ selected() ? 'Editar registro' : 'Nuevo registro' }}</h2>
+    <form (submit)="save($event)">
+      <div class="users-fields">
+        <div><label for="users-name">Nombres y apellidos</label><input id="users-name" name="displayName" [value]="selected()?.displayName ?? ''" maxlength="120" required></div>
+        <div><label for="users-username">Usuario</label><input id="users-username" name="username" [value]="selected()?.username ?? ''" maxlength="64" pattern="[A-Za-z0-9_.-]+" [readOnly]="!!selected()" required></div>
+        <div><label for="users-role">Rol</label><select id="users-role" name="role">
+          @for (role of roles; track role) { <option [value]="role" [selected]="role === (selected()?.role ?? 'ENFERMERIA')" [disabled]="selected()?.id === me()?.id && role !== 'ADMIN_TI'">{{ labels[role] }}</option> }
+        </select></div>
+        <div><label for="users-password">{{ selected() ? 'Contraseña nueva (opcional)' : 'Contraseña inicial' }}</label>
+          <input id="users-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" [required]="!selected()"></div>
+      </div>
+      <div class="users-actions">
+        <button type="submit" [disabled]="busy()">{{ selected() ? 'Guardar cambios' : 'Guardar registro' }}</button>
+        @if (!selected()) { <button type="reset" class="secondary" [disabled]="busy()">Limpiar</button> }
+      </div>
+    </form>
+  }
+  @if (busy()) { <p role="status">Procesando…</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p role="status">{{ notice() }}</p> }
+</section>

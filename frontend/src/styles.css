@@ -124,6 +124,48 @@ footer {
   text-align: center;
 }
 
+.users-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 16px;
+  align-items: end;
+}
+
+.users-actions button {
+  width: auto;
+  margin: 0;
+}
+
+.users-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+}
+
+.users-fields select {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: white;
+  color: #163449;
+  font: inherit;
+}
+
+.users-fields dt { font-weight: 600; }
+.users-fields dd { margin: 5px 0 14px; }
+.users-table { overflow: auto; }
+.users-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.users-table th { background: #eaf2f6; }
+.users-table th, .users-table td { padding: 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+.users-table .users-actions { margin: 0; }
+.users-actions button.danger { background: #a52b36; }
+
+@media (max-width: 720px) {
+  .users-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 720px) {
   .auth-card {
     margin-top: 15px;

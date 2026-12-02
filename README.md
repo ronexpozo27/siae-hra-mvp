@@ -134,7 +134,7 @@ revoca la sesión mediante el endpoint de T004.
 | `/ordenes` | Sí | Sí | — |
 | `/usuarios`, `/auditoria` | Sí | — | — |
 
-Las vistas de módulos son provisionales. Express verifica la sesión y el
+Las vistas de los módulos pendientes son provisionales. Express verifica la sesión y el
 rol en cada prefijo reservado bajo `/api/v1` antes de ejecutar cualquier
 handler del módulo. Devuelve HTTP 401 sin sesión válida y 403 ante permisos
 insuficientes. Una operación autorizada devuelve 404 hasta que se implemente.
@@ -143,3 +143,21 @@ La matriz y los prefijos se definen en `backend/src/access/modules.ts`.
 `npm.cmd run verify` comprueba en Chrome los menús y tarjetas de los tres roles,
 las rutas directas, la recarga, el cierre de sesión y el diseño móvil. También
 comprueba desde HTTP que Express respete la misma matriz.
+
+## Gestión de usuarios de T006
+
+`/usuarios` ofrece registro, listado, búsqueda por nombre o usuario, filtros por
+rol y estado, detalle, edición y baja lógica. Solo `ADMIN_TI` puede acceder.
+
+| Método y ruta | Operación |
+| --- | --- |
+| `GET /api/v1/users` | Lista cuentas visibles. Admite `q`, `role` y `active=true\|false`. |
+| `POST /api/v1/users` | Crea una cuenta con `username`, `displayName`, `role` y `password`. |
+| `GET /api/v1/users/{id}` | Recupera el detalle de una cuenta. |
+| `PATCH /api/v1/users/{id}` | Actualiza `displayName`, `role`, `active` o una nueva `password`. |
+| `DELETE /api/v1/users/{id}` | Desactiva y oculta la cuenta. Conserva su identificador y nombre de usuario reservado. |
+
+Las escrituras verifican el origen. Las contraseñas iniciales o nuevas requieren
+al menos 12 caracteres y quedan almacenadas con Argon2id. Las respuestas
+devuelven `id`, `username`, `displayName`, `role` y `active`. Los cambios
+de rol, contraseña o desactivación revocan las sesiones existentes.

@@ -1,11 +1,11 @@
 # Plan MVP — aplicación principal
 Angular + Express TypeScript en un contenedor Cloud Run; PostgreSQL y Redis administrados. Carpetas frontend/, backend/, database/, specs/, .github/workflows/. Repositorio independiente siae-hra. No contiene código del simulador. Las dos APIs reales se configuran exclusivamente en backend; A principal y B respaldo, nunca en paralelo. El demo specs/SIAE-HRA-admin.html es referencia visual y funcional, no código de producción.
-CI desde T003; CD T015. Dominio propio HTTPS T016, API simulada usa URL Cloud Run autenticada. PostgreSQL puede compartir instancia con el otro proyecto pero bases/usuarios separados. mock_profiles pertenece exclusivamente a siae-hra-apis; no leer su BD desde el monolito. Usar HTTP. Contrato compartido documentado en ambos repositorios. Sin outbox obligatorio; registrar pendiente y reintentar con misma clave.
+T006–T015 se ejecutan en local en `feat/mvp-final`, con un commit y pruebas locales por tarea. Se conservan el workflow de T003 y la protección de `main`. No se ejecutan pushes, PR ni GitHub Actions durante ese tramo. T015 prepara CD, Docker y despliegue. T016 incluye validación integral, publicación, PR final, CI/CD del monolito, merge protegido, despliegue y dominio HTTPS. El simulador se despliega manualmente mediante API-T007 y usa una URL Cloud Run autenticada. PostgreSQL puede compartir instancia con bases y usuarios separados. El monolito consume perfiles simulados mediante HTTP y reintenta operaciones con la misma clave de idempotencia.
 
 ## Modelo de datos lógico
 | Tabla | Campos clave |
 |---|---|
-| users | id, username UNIQUE, password_hash, role, active |
+| users | id, username UNIQUE, display_name, password_hash, role, active, deleted_at |
 | patients | id, dni UNIQUE, nombre, nacimiento, sexo, telefono, gravedad, condicion, identity_source, verified_at |
 | mock_profiles | id, service, subject_key, available, payload JSONB, version, created_at; UNIQUE(service,subject_key) |
 | consultations | id, service, subject_key, actor_id, result_summary, created_at, deleted_at |
