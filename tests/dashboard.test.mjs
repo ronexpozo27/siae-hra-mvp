@@ -38,7 +38,7 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
   const password = randomBytes(24).toString('hex');
   const { app, closeDatabase } = createApp(undefined, async () => ({
     insurance: { status: 'absent' }, hc: { status: 'error' },
-  }));
+  }), { list: async () => [] });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
   context.after(async () => {
@@ -131,8 +131,28 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         }))`,
       );
       assert.deepEqual(statuses, apiPaths.map(([path, endpoint]) => scenario.denied.includes(path) ? 403
-        : ['/users', '/patients'].includes(endpoint) ? 200 : 404));
+        : ['/users', '/patients', '/services/lab/records', '/services/img/consultations'].includes(endpoint) ? 200 : 404));
       if (scenario.role === 'ADMIN_TI') {
+        for (const path of ['/historial-clinico', '/laboratorio', '/imagenes', '/seguros']) {
+          await navigate(path);
+          await waitFor(() => ui.evaluate(
+            'Boolean(document.querySelector("#service-dni")) && document.querySelector(".external-panel").textContent.includes("Datos simulados")',
+          ), 'consulta externa en ' + path);
+        }
+        await ui.evaluate(`
+          Array.from(document.querySelectorAll('.external-panel button'))
+            .find(button => button.textContent.includes('Gestionar registros')).click()
+        `);
+        await waitFor(() => ui.evaluate(
+          'Array.from(document.querySelectorAll(".external-panel button")).some(button => button.textContent.includes("Nuevo registro") && !button.disabled)',
+        ), 'gestión de registros simulados');
+        await ui.evaluate(`
+          Array.from(document.querySelectorAll('.external-panel button'))
+            .find(button => button.textContent.includes('Nuevo registro')).click()
+        `);
+        await waitFor(() => ui.evaluate(
+          'Boolean(document.querySelector("dialog[open] #record-dni")) && document.querySelector("dialog").textContent.includes("Aseguradora")',
+        ), 'formulario de seguro simulado');
         await navigate('/usuarios');
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#users-password"))'), 'formulario de usuarios');
         const fixture = 't006-ui-' + randomBytes(8).toString('hex');

@@ -1,0 +1,96 @@
+import { createHmac } from 'node:crypto';
+import { object, validDni } from '../identity/provider';
+import type { Profile, ProfileInput, Service } from './types';
+import { parseProfile } from './validation';
+
+export const recordId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+export function subjectKey(dni: string): string | undefined {
+  const secret = process.env.MOCK_HMAC_SECRET;
+  if (validDni(dni) && secret && Buffer.byteLength(secret) >= 32) {
+    return createHmac('sha256', secret).update(dni).digest('hex');
+  }
+}
+
+function config() {
+  try {
+    const url = new URL(process.env.MOCK_BASE_URL ?? '');
+    const token = process.env.MOCK_INTERNAL_TOKEN;
+    const local = process.env.NODE_ENV !== 'production' && url.protocol === 'http:'
+      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if ((!local && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash
+      || !token || /\s/.test(token)) return;
+    return { url, token };
+  } catch {
+    return;
+  }
+}
+
+export class SimulatorError extends Error {
+  constructor(readonly status: number = 503) { super('Error del simulador.'); }
+}
+
+function profile<S extends Service>(service: S, value: unknown): Profile<S> {
+  const row = object(value);
+  const version = row?.version;
+  if (row?.simulated !== true || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) throw new SimulatorError();
+  const parsed = parseProfile(service, row.available, row.data);
+  if (!parsed) throw new SimulatorError();
+  return { ...parsed, simulated: true, version };
+}
+
+type RemoteRecord = Profile & { id: string; subjectKey: string };
+
+function record(service: Service, value: unknown): RemoteRecord {
+  const row = object(value);
+  if (typeof row?.id !== 'string' || !recordId.test(row.id)
+    || typeof row.subjectKey !== 'string' || !/^[0-9a-f]{64}$/.test(row.subjectKey)) throw new SimulatorError();
+  return { ...profile(service, value), id: row.id, subjectKey: row.subjectKey };
+}
+
+export function createSimulatorClient(fetcher = fetch) {
+  async function request(service: Service, path: string, method: string, body?: object) {
+    const settings = config();
+    if (!settings) throw new SimulatorError();
+    try {
+      const response = await fetcher(new URL('/mock/v1/' + service + path, settings.url), {
+        method,
+        headers: { Authorization: 'Bearer ' + settings.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        redirect: 'manual',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new SimulatorError([400, 404, 409].includes(response.status) ? response.status : 503);
+      }
+      return await response.json() as unknown;
+    } catch (error) {
+      if (error instanceof SimulatorError) throw error;
+      throw new SimulatorError();
+    }
+  }
+
+  return {
+    async query<S extends Service>(service: S, dni: string): Promise<Profile<S>> {
+      const key = subjectKey(dni);
+      if (!key) throw new SimulatorError();
+      return profile(service, await request(service, '/query', 'POST', { subjectKey: key }));
+    },
+    async list(service: Service): Promise<RemoteRecord[]> {
+      const result = object(await request(service, '/records', 'GET'));
+      if (result?.simulated !== true || !Array.isArray(result.records)) throw new SimulatorError();
+      return result.records.map(value => record(service, value));
+    },
+    async create(service: Service, dni: string, input: ProfileInput): Promise<RemoteRecord> {
+      const key = subjectKey(dni);
+      if (!key) throw new SimulatorError();
+      return record(service, await request(service, '/records', 'POST', { ...input, subjectKey: key }));
+    },
+    async manage(service: Service, id: string, method: 'GET' | 'PATCH' | 'DELETE', input?: ProfileInput): Promise<RemoteRecord> {
+      if (!recordId.test(id)) throw new SimulatorError(400);
+      return record(service, await request(service, '/records/' + id, method, input));
+    },
+  };
+}

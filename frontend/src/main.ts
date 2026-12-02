@@ -8,6 +8,8 @@ import { onlyAnonymous, requireModule } from './route-guards';
 import { SessionService } from './session.service';
 import { UsersComponent } from './users';
 import { PatientsComponent } from './patients';
+import { ExternalServicesComponent } from './external-services';
+import { services } from '../../backend/src/services/types';
 
 const routes: Routes = [
   { path: 'login', component: AuthComponent, canActivate: [onlyAnonymous] },
@@ -20,7 +22,8 @@ const routes: Routes = [
         path: module.path,
         component: module.id === 'home' ? DashboardHome
           : module.id === 'users' ? UsersComponent
-          : module.id === 'patients' ? PatientsComponent : ModuleView,
+          : module.id === 'patients' ? PatientsComponent
+          : services.some(service => service === module.id) ? ExternalServicesComponent : ModuleView,
         canActivate: [requireModule(module.id)],
         data: { module: module.id },
       })),

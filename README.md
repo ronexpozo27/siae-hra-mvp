@@ -212,3 +212,25 @@ simulador, configura `MOCK_BASE_URL`, el `MOCK_INTERNAL_TOKEN` compartido
 y un `MOCK_HMAC_SECRET` estable de al menos 32 bytes. El simulador recibe
 un identificador derivado del DNI. **No disponible** indica ausencia de
 datos. Los fallos de conexión o respuesta se muestran por separado.
+
+## Consultas externas de T009
+
+Historial clínico, Laboratorio, Imágenes y Seguros ofrecen una consulta por
+DNI, las últimas diez consultas por servicio y la gestión de perfiles
+simulados. Los tres roles tienen acceso. El monolito usa la configuración
+`MOCK_*` de T008 para conectarse al simulador en `127.0.0.1:3001`. Las
+consultas de Pacientes y de estos módulos leen el mismo perfil del simulador.
+Las lecturas usan `no-store` y las vistas se actualizan tras los cambios.
+
+| Método y ruta bajo `/api/v1/services/{hc\|lab\|img\|insurance}` | Operación |
+| --- | --- |
+| `POST /query` | Consulta con `{"dni":"00000001"}`. Devuelve disponibilidad o 503 por fallo de integración. |
+| `GET /consultations?limit=10` | Consulta el historial reciente del servicio. |
+| `GET/PATCH/DELETE /consultations/{id}` | Consulta, edita el resumen visible o elimina una entrada del historial. |
+| `GET/POST /records` | Lista perfiles o crea uno con `dni`, `available` y `data`. |
+| `GET/PATCH/DELETE /records/{id}` | Consulta, actualiza `available` y `data`, o elimina un perfil. |
+
+La prueba automatizada de T009 usa un doble HTTP de forma predeterminada.
+Necesita una cuenta PostgreSQL de desarrollo que pueda crear y eliminar su
+base de pruebas temporal. Con `T009_LIVE=1` usa el simulador local
+configurado, con un secreto HMAC exclusivo de la prueba y DNI ficticio.

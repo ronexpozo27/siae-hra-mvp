@@ -10,10 +10,13 @@ import { configuredIdentityLookup } from './identity/lookup';
 import { identityRouter } from './identity/router';
 import { patientsRouter } from './patients/router';
 import { createPatientProfiles } from './patients/profiles';
+import { createSimulatorClient } from './services/client';
+import { serviceRouter } from './services/router';
+import { services } from './services/types';
 
 const frontendPath = resolve(__dirname, '../frontend/browser');
 
-export function createApp(lookup = configuredIdentityLookup(), profiles = createPatientProfiles()) {
+export function createApp(lookup = configuredIdentityLookup(), profiles = createPatientProfiles(), simulator = createSimulatorClient()) {
   const app = express();
   const database = createDatabasePool();
   const sessions = createSessions(database);
@@ -46,6 +49,7 @@ export function createApp(lookup = configuredIdentityLookup(), profiles = create
   app.use('/api/v1/users', usersRouter(database, sessions));
   app.use('/api/v1/identity', identityRouter(lookup));
   app.use('/api/v1/patients', patientsRouter(database, lookup, profiles));
+  for (const service of services) app.use('/api/v1/services/' + service, serviceRouter(database, service, simulator));
   app.use('/api/v1', (_request, response) => response.status(404).json({ error: 'Ruta no implementada.' }));
   app.use(express.static(frontendPath));
   app.get(['/login', '/acceso-denegado', ...modules.map(module => '/' + module.path)], (_request, response) => {

@@ -1,0 +1,146 @@
+<h1>{{ title }}</h1>
+<p class="breadcrumb">Panel institucional / {{ title }}</p>
+<section class="panel external-panel" [attr.aria-busy]="busy()">
+  <div class="users-actions">
+    <button type="button" (click)="show('query')" [class.secondary]="view() !== 'query'" [disabled]="busy()">{{ queryLabel }}</button>
+    <button type="button" (click)="show('recent')" [class.secondary]="view() !== 'recent'" [disabled]="busy()">Últimas 10 consultas</button>
+    <button type="button" (click)="show('records')" [class.secondary]="view() !== 'records'" [disabled]="busy()">Gestionar registros</button>
+  </div>
+  <p class="notice">Datos simulados para el MVP académico.</p>
+  @switch (view()) {
+    @case ('query') {
+      <form (submit)="search($event)">
+        <label for="service-dni">DNI del paciente</label>
+        <input id="service-dni" name="dni" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric" placeholder="8 dígitos">
+        <div class="users-actions"><button type="submit" [disabled]="busy()">Buscar</button></div>
+      </form>
+      @if (result(); as result) {
+        <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2>
+        @if (result.available) {
+          <div class="users-table">
+            <table>
+              <thead><tr>@for (field of layout.fields; track field.key) { <th>{{ field.label }}</th> }</tr></thead>
+              <tbody>
+                @for (row of rows(result); track $index) {
+                  <tr>@for (field of layout.fields; track field.key) { <td>{{ row[field.key] }}</td> }</tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else { <p role="status">No disponible</p> }
+      }
+      <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small>
+    }
+    @case ('recent') {
+      <h2>Últimas 10 búsquedas realizadas</h2>
+      <div class="users-table">
+        <table>
+          <thead><tr><th>Fecha y hora</th><th>DNI</th><th>Paciente</th><th>Consultado por</th><th>Resultado</th><th>Acciones</th></tr></thead>
+          <tbody>
+            @for (row of consultations(); track row.id) {
+              <tr>
+                <td>{{ row.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</td><td>{{ row.dni ?? '—' }}</td>
+                <td>{{ row.patient ?? 'No registrado' }}</td><td>{{ row.actor }}</td><td>{{ row.outcome }}</td>
+                <td><div class="users-actions">
+                  <button type="button" class="secondary" (click)="editConsultation('read', row.id)" [disabled]="busy()">Ver</button>
+                  <button type="button" (click)="editConsultation('edit', row.id)" [disabled]="busy()">Editar</button>
+                  <button type="button" class="danger" (click)="remove('consultations', row.id)" [disabled]="busy()">Eliminar</button>
+                </div></td>
+              </tr>
+            } @empty { @if (!busy() && !error()) { <tr><td colspan="6">No hay registros.</td></tr> } }
+          </tbody>
+        </table>
+      </div>
+    }
+    @case ('records') {
+      <h2>Registros simulados</h2>
+      <div class="users-actions"><button type="button" (click)="editRecord('create')" [disabled]="busy()">Nuevo registro</button></div>
+      <div class="users-table">
+        <table>
+          <thead><tr><th>DNI</th>@for (field of layout.fields; track field.key) { <th>{{ field.label }}</th> }<th>Disponibilidad</th><th>Versión</th><th>Acciones</th></tr></thead>
+          <tbody>
+            @for (record of records(); track record.id) {
+              <tr>
+                <td>{{ record.dni ?? '—' }}</td>
+                @for (field of layout.fields; track field.key) {
+                  <td>@for (row of rows(record); track $index) { <div>{{ row[field.key] }}</div> } @empty { — }</td>
+                }
+                <td>{{ record.available ? 'Disponible' : 'No disponible' }}</td><td>{{ record.version }}</td>
+                <td><div class="users-actions">
+                  <button type="button" class="secondary" (click)="editRecord('read', record.id)" [disabled]="busy()">Ver</button>
+                  <button type="button" (click)="editRecord('edit', record.id)" [disabled]="busy()">Editar</button>
+                  <button type="button" class="danger" (click)="remove('records', record.id)" [disabled]="busy()">Eliminar</button>
+                </div></td>
+              </tr>
+            } @empty { @if (!busy() && !error()) { <tr><td [attr.colspan]="layout.fields.length + 4">No hay registros.</td></tr> } }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+  @if (busy() && !edited()) { <p role="status">Procesando…</p> }
+  @if (error() && !edited()) { <p class="error" role="alert">{{ error() }}</p> }
+</section>
+<dialog #editor class="external-editor" (cancel)="$event.preventDefault(); close()" aria-labelledby="external-title">
+  @if (edited(); as edited) {
+    <h2 id="external-title">{{ edited.mode === 'read' ? 'Detalle' : edited.mode === 'create' ? 'Nuevo registro' : 'Editar registro' }}</h2>
+    <form #editorForm (submit)="save($event)">
+      @if (edited.type === 'record') {
+        <div class="users-fields">
+          @if (edited.mode === 'create') {
+            <div><label for="record-dni">DNI del paciente</label><input id="record-dni" name="dni" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric"></div>
+          } @else {
+            <div><strong>DNI del paciente</strong><p>{{ edited.record?.dni ?? '—' }}</p></div>
+          }
+          <div><label for="record-availability">Disponibilidad</label>
+            <select id="record-availability" #availability (change)="available.set(availability.value === 'true')" [disabled]="edited.mode === 'read'">
+              <option value="true" [selected]="available()">Disponible</option><option value="false" [selected]="!available()">No disponible</option>
+            </select>
+          </div>
+        </div>
+        @if (available()) {
+          @for (row of entries(); track $index; let i = $index) {
+            <div class="users-fields">
+              @for (field of layout.fields; track field.key) {
+                <div>
+                  <label [for]="field.key + i">{{ field.label }}</label>
+                  @if (field.date) {
+                    <input type="date" [id]="field.key + i" [name]="field.key + i" [value]="row[field.key] ?? ''" [max]="today" [disabled]="edited.mode === 'read'" required>
+                  } @else {
+                    <select [id]="field.key + i" [name]="field.key + i" [disabled]="edited.mode === 'read'" required>
+                      @for (option of field.options; track option) {
+                        <option [value]="option" [selected]="row[field.key] === option">{{ option }}</option>
+                      }
+                    </select>
+                  }
+                </div>
+              }
+              @if (edited.mode !== 'read' && entries().length > 1) {
+                <div class="users-actions"><button type="button" class="secondary" (click)="changeEntries(editorForm, i)">Quitar fila</button></div>
+              }
+            </div>
+          }
+          @if (layout.key && edited.mode !== 'read' && entries().length < 20) {
+            <div class="users-actions"><button type="button" class="secondary" (click)="changeEntries(editorForm)">Añadir fila</button></div>
+          }
+        }
+      } @else {
+        <dl class="users-fields">
+          <div><dt>Fecha y hora</dt><dd>{{ edited.row.createdAt | date:'dd/MM/yyyy HH:mm:ss' }}</dd></div>
+          <div><dt>DNI</dt><dd>{{ edited.row.dni ?? '—' }}</dd></div>
+          <div><dt>Paciente</dt><dd>{{ edited.row.patient ?? 'No registrado' }}</dd></div>
+          <div><dt>Usuario</dt><dd>{{ edited.row.actor }}</dd></div>
+        </dl>
+        <label for="consultation-outcome">Resultado visible</label>
+        <select id="consultation-outcome" name="outcome" [disabled]="edited.mode === 'read'">
+          @for (outcome of outcomes; track outcome) { <option [value]="outcome" [selected]="edited.row.outcome === outcome">{{ outcome }}</option> }
+        </select>
+      }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <div class="users-actions">
+        @if (edited.mode !== 'read') { <button type="submit" [disabled]="busy()">Guardar cambios</button> }
+        <button type="button" class="secondary" (click)="close()" [disabled]="busy()">Cerrar</button>
+      </div>
+    </form>
+  }
+</dialog>
