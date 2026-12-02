@@ -77,8 +77,10 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Límite de T007: el modo real sigue deshabilitado. El autocompletado del flujo usó un stub marcado como simulado y sin verificación de identidad. La validación de ambos proveedores reales requiere autorización y datos autorizados en un entorno privado antes de la aceptación final del MVP.
 
 ## T015 — CD y Cloud Run
-- [ ] Preparar en local Dockerfile, secretos, migraciones, configuración de CD, smoke y rollback.
+- [x] Preparar en local Dockerfile, secretos, migraciones, configuración de CD, smoke y rollback.
 - Aceptación: Configuración y compilación local verificadas. Activación y despliegue reservados para T016.
+- Evidencia local: Docker construyó la imagen Linux amd64 y sirvió Angular y Express como usuario no root en el puerto 8091. La imagen aplicó nueve migraciones dos veces con PostgreSQL y verificó el healthcheck. Al detener y reiniciar Redis, `/readyz` devolvió 200/503/200 y `/healthz` continuó operativo. `npm.cmd run verify` aprobó 32 pruebas, incluida la autenticación IAM más Bearer con metadatos simulados. Actionlint y ShellCheck pasaron. El ensayo con herramientas simuladas confirmó promoción, conservación de la revisión previa ante fallo de la candidata, rollback tras fallo final y rechazo de un SHA obsoleto.
+- Pendiente para T016: aprovisionar recursos autorizados, configurar WIF y secretos reales, publicar el simulador manualmente, desplegar y verificar el CD y el dominio HTTPS. La identidad real permanece deshabilitada hasta completar T007.
 
 ## T016 — Dominio y sustentación
 - [ ] Validación integral, publicación de la rama, PR final, CI/CD del monolito, merge protegido, despliegue y DNS/TLS del dominio. Coordinar el despliegue manual del simulador en API-T007.

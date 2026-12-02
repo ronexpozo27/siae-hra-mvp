@@ -297,3 +297,13 @@ La prueba necesita que los puertos 3000 y 3001 estén libres. Usa bases de
 prueba temporales, cuentas ficticias y el stub de identidad. Reinicia los
 PostgreSQL y Redis de Docker Compose para comprobar la persistencia y
 cierra los procesos y bases temporales al terminar.
+
+## Preparación de despliegue de T015
+
+`docker build --platform linux/amd64 -t siae-hra:local .` compila Angular y
+Express en una imagen. El contenedor escucha en `PORT` y usa
+`DATABASE_URL` y `REDIS_URL` para conexiones gestionadas. La misma imagen
+ejecuta las migraciones con `node dist/backend/migrate.js`.
+
+Recursos, comandos y activación reservada para T016 en
+[Preparación de Cloud Run](deploy/README.md).

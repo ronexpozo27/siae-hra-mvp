@@ -4,6 +4,7 @@ import type { Profile, ProfileInput, Service } from './types';
 import { parseProfile } from './validation';
 import { isOrderStatus, type Destination, type OrderStatus } from '../orders/types';
 import type { PharmacyChange, PharmacyFields } from '../pharmacy/types';
+import { cloudRunIdentity } from './cloud-run-identity';
 
 export const recordId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -18,11 +19,13 @@ function config() {
   try {
     const url = new URL(process.env.MOCK_BASE_URL ?? '');
     const token = process.env.MOCK_INTERNAL_TOKEN;
+    const audience = process.env.MOCK_IAM_AUDIENCE || undefined;
     const local = process.env.NODE_ENV !== 'production' && url.protocol === 'http:'
       && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
     if ((!local && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash
       || !token || /\s/.test(token)) return;
-    return { url, token };
+    if ((process.env.K_SERVICE && !audience) || (audience && (url.protocol !== 'https:' || audience !== url.origin))) return;
+    return { url, token, audience };
   } catch {
     return;
   }
@@ -60,15 +63,18 @@ function pharmacyRecord(value: unknown, key: string) {
   return { id, section, room, bed, medication, quantity, status, simulated };
 }
 
-export function createSimulatorClient(fetcher = fetch) {
+export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) {
+  const identity = cloudRunIdentity(metadataFetcher);
   async function request(service: Service | 'orders' | 'pharmacy', path: string, method: string, body?: object, idempotencyKey?: string) {
     const settings = config();
     if (!settings) throw new SimulatorError();
     try {
+      const iamToken = settings.audience ? await identity(settings.audience) : undefined;
       const response = await fetcher(new URL('/mock/v1/' + service + path, settings.url), {
         method,
         headers: {
           Authorization: 'Bearer ' + settings.token, ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(iamToken ? { 'X-Serverless-Authorization': 'Bearer ' + iamToken } : {}),
           ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
