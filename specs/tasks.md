@@ -71,8 +71,10 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Evidencia local: `npm.cmd run verify` aprobó 31 pruebas, lint, tipos, compilación y migraciones en una base temporal. Chrome verificó la vista de solo lectura. Las pruebas confirmaron eventos de los tres roles, HTTP 401/403, filtros y paginación, persistencia al reiniciar Express, correlación de consultas y fallos del proveedor principal, referencias HMAC y exclusión de secretos y DNI completos incluso en nombres de usuario. La edición y baja del historial de consultas conservaron sus eventos. PostgreSQL rechazó UPDATE, DELETE y TRUNCATE sobre la bitácora.
 
 ## T014 — Validar MVP
-- [ ] Pruebas integradas, caché, permisos, errores y privacidad.
+- [x] Pruebas integradas, caché, permisos, errores y privacidad.
 - Aceptación: Flujo de tres roles y persistencia comprobados.
+- Evidencia local: `npm.cmd run verify` aprobó 31 pruebas del monolito. Compilación, migraciones y `npm.cmd test` aprobaron 22 pruebas del simulador. El flujo HTTP con datos ficticios verificó los tres roles y permisos de 11 módulos, alta de cuentas y paciente, los seis servicios REST, CRUD, auditoría, CSRF y recuperación idempotente tras una caída. Reiniciar ambos procesos Express, ambos PostgreSQL y Redis conservó los datos y las revocaciones. Redis respondió PONG, aplicó el límite de intentos y almacenó la revocación hasta el reinicio. Chrome contrastó paleta, tipografía, sidebar, panel y botones con el prototipo y verificó la vista móvil. Se confirmó el SHA-256 original y la exclusión de artefactos y secretos conocidos en Git.
+- Límite de T007: el modo real sigue deshabilitado. El autocompletado del flujo usó un stub marcado como simulado y sin verificación de identidad. La validación de ambos proveedores reales requiere autorización y datos autorizados en un entorno privado antes de la aceptación final del MVP.
 
 ## T015 — CD y Cloud Run
 - [ ] Preparar en local Dockerfile, secretos, migraciones, configuración de CD, smoke y rollback.

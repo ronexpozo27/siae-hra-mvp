@@ -283,3 +283,17 @@ consultas se mantiene aparte.
 
 Para conservar separados los eventos de pruebas, ejecuta `npm.cmd run
 verify` contra una base PostgreSQL temporal.
+
+## Validación integral local de T014
+
+Con ambos proyectos compilados y sus archivos `.env` locales configurados,
+ejecuta desde `siae-hra`:
+
+```powershell
+node.exe --env-file-if-exists=.env tests/mvp-live.mjs
+```
+
+La prueba necesita que los puertos 3000 y 3001 estén libres. Usa bases de
+prueba temporales, cuentas ficticias y el stub de identidad. Reinicia los
+PostgreSQL y Redis de Docker Compose para comprobar la persistencia y
+cierra los procesos y bases temporales al terminar.
