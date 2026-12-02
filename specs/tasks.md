@@ -13,10 +13,11 @@ Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y 
 - Evidencia: Compose validó la configuración y ambos contenedores quedaron saludables. PostgreSQL respondió a SELECT 1 y Redis a PING. La migración se ejecutó dos veces sin duplicar el registro. PostgreSQL conservó un dato de prueba y el registro de migración tras reiniciar ambos contenedores. Angular renderizó en Chrome y /healthz y /readyz devolvieron HTTP 200 con los servicios disponibles.
 
 ## T003 — CI
-- [ ] GitHub Actions lint, tipos, tests y build desde PR/push.
+- [x] GitHub Actions lint, tipos, tests y build desde PR/push.
 - Aceptación: Pipeline verde y merge condicionado a CI.
 - Evidencia local: actionlint validó el workflow. npm ci y npm run verify pasaron con Node.js 26.14.0. La migración y las pruebas smoke pasaron con una base temporal vacía y Redis. Al detener Redis, /readyz devolvió HTTP 503 y npm test terminó con código 1.
-- Pendiente en GitHub: verificar una ejecución exitosa de SIAE-HRA CI y exigir el check antes del merge a main.
+- Evidencia en GitHub confirmada en la revisión de T003: la primera ejecución de `SIAE-HRA CI` terminó correctamente. [Historial del workflow CI](https://github.com/ronexpozo27/siae-hra-mvp/actions/workflows/ci.yml)
+- Protección de `main` confirmada en la revisión: se exige un pull request, el check `SIAE-HRA CI` exitoso y que la rama esté actualizada antes del merge. Las reglas no admiten omisiones.
 
 ## T004 — Autenticación
 - [ ] Login/logout, sesiones, hash de claves y recuperación simulada.
