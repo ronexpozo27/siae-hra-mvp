@@ -1,19 +1,5 @@
-<header>
-  <div>
-    <h1><span aria-hidden="true">✚ </span>SIAE-HRA</h1>
-    <p>Hospital Regional de Ayacucho · Servicio de Emergencia</p>
-  </div>
-  @if (user(); as currentUser) {
-    <span>{{ roleLabels[currentUser.role] }}</span>
-  }
-</header>
-
 <main class="auth-card" [attr.aria-busy]="busy()">
-  @if (user(); as currentUser) {
-    <h2>Sesión iniciada</h2>
-    <p>{{ currentUser.username }} · {{ roleLabels[currentUser.role] }}</p>
-    <button type="button" (click)="logout()" [disabled]="busy()">Cerrar sesión</button>
-  } @else if (recovering()) {
+  @if (recovering()) {
     <h2>Recuperar contraseña</h2>
     <p>La solicitud es simulada. Contacta al administrador TI para recuperar el acceso.</p>
     <form (submit)="recover($event, recoveryUser.value)">
@@ -42,5 +28,3 @@
   @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p class="feedback" role="status">{{ notice() }}</p> }
 </main>
-
-<footer>Prototipo académico · Datos ficticios exclusivamente · SIAE-HRA</footer>

@@ -119,3 +119,27 @@ PostgreSQL sigue siendo la fuente de verdad tras reiniciar Express o Redis.
 
 `npm.cmd run verify` ejecuta también las pruebas de autenticación con cuentas
 ficticias temporales.
+
+## Dashboard y permisos de T005
+
+El ingreso válido lleva a `/inicio`. El menú lateral y las tarjetas se
+construyen según el rol de la sesión. Al recargar, Angular consulta
+`GET /api/v1/auth/me`. Los guards redirigen a `/login` si falta una sesión y
+a `/acceso-denegado` si el rol carece de acceso. El botón **Cerrar sesión**
+revoca la sesión mediante el endpoint de T004.
+
+| Rutas Angular | ADMIN_TI | MEDICO | ENFERMERIA |
+| --- | --- | --- | --- |
+| `/inicio`, `/pacientes`, `/historial-clinico`, `/laboratorio`, `/imagenes`, `/seguros`, `/recetas`, `/farmacia` | Sí | Sí | Sí |
+| `/ordenes` | Sí | Sí | — |
+| `/usuarios`, `/auditoria` | Sí | — | — |
+
+Las vistas de módulos son provisionales. Express verifica la sesión y el
+rol en cada prefijo reservado bajo `/api/v1` antes de ejecutar cualquier
+handler del módulo. Devuelve HTTP 401 sin sesión válida y 403 ante permisos
+insuficientes. Una operación autorizada devuelve 404 hasta que se implemente.
+La matriz y los prefijos se definen en `backend/src/access/modules.ts`.
+
+`npm.cmd run verify` comprueba en Chrome los menús y tarjetas de los tres roles,
+las rutas directas, la recarga, el cierre de sesión y el diseño móvil. También
+comprueba desde HTTP que Express respete la misma matriz.

@@ -1,10 +1,11 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import express, { Router, type ErrorRequestHandler, type Request } from 'express';
 import type { Pool } from 'pg';
+import type { SessionUser } from '../access/modules';
 import { withRedis } from '../infrastructure';
 import { normalizeUsername, verifyPassword } from './passwords';
+import { cookieName, type createSessions } from './session';
 
-const cookieName = 'siae_session';
 const scope = { httpOnly: true, sameSite: 'strict' as const, path: '/' };
 const invalid = { error: 'Usuario o contraseña incorrectos.' };
 const unauthenticated = { error: 'Sesión no válida.' };
@@ -17,8 +18,7 @@ const rateScript = `
   return attempts
 `;
 
-type User = { id: string; username: string; role: 'ADMIN_TI' | 'MEDICO' | 'ENFERMERIA' };
-type PasswordUser = User & { password_hash: string };
+type PasswordUser = SessionUser & { password_hash: string };
 
 function authOrigin(value: string | undefined): string | undefined {
   if (!value) return;
@@ -41,35 +41,18 @@ function localOrigin(request: Request): string | undefined {
   }
 }
 
-function sessionToken(request: Request): string | undefined {
-  const matches = request.get('cookie')?.split(';').map(value => value.trim())
-    .filter(value => value.startsWith(cookieName + '='));
-  const token = matches?.length === 1 ? matches[0].slice(cookieName.length + 1) : undefined;
-  if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) return token;
-}
-
-function publicUser(user: User): User {
+function publicUser(user: SessionUser): SessionUser {
   return { id: user.id, username: user.username, role: user.role };
 }
 
-export function authRouter(database: Pool): Router {
+export function authRouter(database: Pool, sessions: ReturnType<typeof createSessions>): Router {
   const router = Router();
-  const secret = process.env.SESSION_SECRET ?? '';
-  const secureSecret = /^[0-9a-f]{64}$/i.test(secret);
+  const { digest, tokenHash } = sessions;
   const configuredOrigin = authOrigin(process.env.APP_ORIGIN);
   const localAllowed = !process.env.APP_ORIGIN && process.env.NODE_ENV !== 'production';
   const cookieOptions = { ...scope, secure: configuredOrigin?.startsWith('https:') ?? false };
   const ttl = Number(process.env.SESSION_TTL_SECONDS ?? defaultTtl);
   const validTtl = Number.isInteger(ttl) && ttl >= 1 && ttl <= defaultTtl;
-
-  function digest(value: string): string {
-    return createHmac('sha256', Buffer.from(secret, 'hex')).update(value).digest('hex');
-  }
-
-  function tokenHash(request: Request): string | undefined {
-    const token = sessionToken(request);
-    if (token) return digest('session:' + token);
-  }
 
   async function allowAttempt(request: Request, action: string, username: string | undefined): Promise<boolean> {
     const address = request.socket.remoteAddress ?? 'unknown';
@@ -87,7 +70,7 @@ export function authRouter(database: Pool): Router {
   router.use((request, response, next) => {
     response.set('Cache-Control', 'no-store');
     const origin = configuredOrigin ?? (localAllowed ? localOrigin(request) : undefined);
-    if (!secureSecret || !origin || !validTtl) {
+    if (!sessions.configured || !origin || !validTtl) {
       response.status(503).json(unavailable);
       return;
     }
@@ -139,20 +122,10 @@ export function authRouter(database: Pool): Router {
   });
 
   router.get('/me', async (request, response) => {
-    const hash = tokenHash(request);
-    if (hash) {
-      const revoked = await withRedis(client => client.get('siae:auth:revoked:' + hash)).catch(() => null);
-      if (!revoked) {
-        const { rows: [user] } = await database.query<User>(`
-          SELECT u.id, u.username, u.role
-          FROM siae_hra.sessions s JOIN siae_hra.users u ON s.user_id = u.id
-          WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.active
-        `, [hash]);
-        if (user) {
-          response.json({ user: publicUser(user) });
-          return;
-        }
-      }
+    const user = await sessions.read(request);
+    if (user) {
+      response.json({ user: publicUser(user) });
+      return;
     }
     response.status(401).json(unauthenticated);
   });

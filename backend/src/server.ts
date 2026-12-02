@@ -2,12 +2,16 @@ import express from 'express';
 import { resolve } from 'node:path';
 import { checkRedis, createDatabasePool } from './infrastructure';
 import { authRouter } from './auth/router';
+import { createSessions } from './auth/session';
+import { authorizeModule } from './access/authorize';
+import { modules } from './access/modules';
 
 const frontendPath = resolve(__dirname, '../frontend/browser');
 
 export function createApp() {
   const app = express();
   const database = createDatabasePool();
+  const sessions = createSessions(database);
   database.on('error', () => console.error('Conexión inactiva de PostgreSQL interrumpida.'));
 
   app.get('/healthz', (_request, response) => {
@@ -30,8 +34,15 @@ export function createApp() {
     });
   });
 
-  app.use('/api/v1/auth', authRouter(database));
+  app.use('/api/v1/auth', authRouter(database, sessions));
+  for (const module of modules) {
+    for (const path of module.api) app.use('/api/v1' + path, authorizeModule(sessions, module.id));
+  }
+  app.use('/api/v1', (_request, response) => response.status(404).json({ error: 'Ruta no implementada.' }));
   app.use(express.static(frontendPath));
+  app.get(['/login', '/acceso-denegado', ...modules.map(module => '/' + module.path)], (_request, response) => {
+    response.sendFile(resolve(frontendPath, 'index.html'));
+  });
 
   return { app, closeDatabase: () => database.end() };
 }

@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import { promisify } from 'node:util';
 import { createApp } from '../dist/backend/server.js';
-
-const run = promisify(execFile);
+import { startChrome, waitFor } from './chrome.mjs';
 
 test('Express sirve Angular y comprueba PostgreSQL y Redis', async (context) => {
   const { app, closeDatabase } = createApp();
@@ -42,27 +39,22 @@ test('Express sirve Angular y comprueba PostgreSQL y Redis', async (context) => 
     });
   });
 
-  await context.test('GET / sirve un frontend Angular que renderiza en Chrome', async () => {
+  await context.test('GET / sirve un frontend Angular que renderiza en Chrome', async browserTest => {
     const index = await get('/');
     assert.match(index.headers.get('content-type') ?? '', /^text\/html/);
     await index.text();
 
-    const chrome = process.env.CHROME_BIN ||
-      (process.platform === 'win32'
-        ? `${process.env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`
-        : 'google-chrome');
-    const { stdout } = await run(chrome, [
-      '--headless',
-      '--disable-gpu',
-      '--no-first-run',
-      '--dump-dom',
-      baseUrl,
-    ], { timeout: 25_000, windowsHide: true });
+    const chrome = await startChrome();
+    browserTest.after(() => chrome.close());
+    await chrome.send('Page.navigate', { url: baseUrl });
+    const html = await waitFor(() => chrome.evaluate(
+      'document.querySelector("#password") && document.querySelector("app-root")?.outerHTML',
+    ), 'formulario de autenticación');
 
-    assert.match(stdout, /<app-root[^>]*>[\s\S]*?<h1>.*SIAE-HRA<\/h1>[\s\S]*?<\/app-root>/);
-    assert.match(stdout, /<h2>Inicio de sesión<\/h2>/);
-    assert.match(stdout, /id="user"[^>]*autocomplete="username"/);
-    assert.match(stdout, /id="password"[^>]*autocomplete="current-password"[^>]*type="password"/);
-    assert.match(stdout, /¿Olvidó su contraseña\?/);
+    assert.match(html, /<app-root[^>]*>[\s\S]*?<h1>.*SIAE-HRA<\/h1>[\s\S]*?<\/app-root>/);
+    assert.match(html, /<h2>Inicio de sesión<\/h2>/);
+    assert.match(html, /id="user"[^>]*autocomplete="username"/);
+    assert.match(html, /id="password"[^>]*autocomplete="current-password"[^>]*type="password"/);
+    assert.match(html, /¿Olvidó su contraseña\?/);
   });
 });

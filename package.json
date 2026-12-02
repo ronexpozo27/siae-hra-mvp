@@ -21,6 +21,7 @@
     "@angular/common": "^22.0.0",
     "@angular/core": "^22.0.0",
     "@angular/platform-browser": "^22.0.0",
+    "@angular/router": "^22.3.2",
     "express": "^5.0.0",
     "pg": "^8.23.1",
     "redis": "^5.12.4",
