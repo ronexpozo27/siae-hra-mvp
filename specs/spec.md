@@ -1,0 +1,121 @@
+# Especificaciones funcionales y no funcionales
+
+Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampliaciones solicitadas. La simulación no tiene validez clínica. La integración real se limita a identidad.
+
+## SPEC-01 — Autenticación
+
+**Requisito:** Login, logout, sesión, recuperación simulada sin envío real. Contraseñas hash Argon2id o bcrypt; cookie HttpOnly, Secure en HTTPS, SameSite, CSRF, limitación de intentos.
+
+**Aceptación:** Credenciales inválidas devuelven 401 genérico; sesión revocada al cerrar; ningún secreto en respuestas.
+
+## SPEC-02 — Roles y navegación
+
+**Requisito:** ADMIN_TI: todos; ENFERMERIA: excepto usuarios, órdenes, auditoría; MEDICO: excepto usuarios, auditoría. Guards Angular y middleware backend.
+
+**Aceptación:** Cada ruta restringida devuelve 403; menú y tarjetas coinciden con permisos.
+
+## SPEC-03 — Usuarios
+
+**Requisito:** Administrador registra, lista, consulta, edita y elimina/desactiva cuentas de los tres roles. Usuario único; contraseña opcional al editar. Proteger cuenta activa y último administrador activo.
+
+**Aceptación:** Nuevas cuentas inician sesión; revocar sesiones tras desactivación o cambio de rol; sin hash en listados.
+
+## SPEC-04 — Identidad real
+
+**Requisito:** Dos adaptadores independientes para APIs reales autorizadas (A principal, B respaldo), cada uno con URL, token y timeout propios. Consultar A primero; si devuelve identidad válida y completa, no invocar B. Ante timeout, fallo de red, 429, 5xx, respuesta inválida o campos obligatorios ausentes, invocar B una sola vez. No usar B ante DNI inválido o respuesta definitiva de DNI inexistente según contrato. No combinar respuestas de ambos. Ambos proveedores deberán entregar DNI, nombres y apellidos, nacimiento y sexo para aprobar el requisito. Si ambos fallan o no entregan identidad completa, informar indisponibilidad o datos incompletos sin inventar valores ni confirmar identidad. Permitir reintentar. Auditar proveedor utilizado, activación del respaldo y resultado sin tokens ni datos personales completos. Los secretos quedan en backend.
+
+**Aceptación:** A exitosa implica cero llamadas a B; fallo recuperable de A implica una llamada a B; B exitosa autocompleta los cuatro campos; ambas fallan implica error controlado; DNI inválido no invoca proveedores. CI utiliza stubs y verifica estos escenarios. Probar ambos proveedores reales individualmente con consentimiento en entorno privado antes de sustentación; simular fallo de A para demostrar respaldo. No habilitar modo real si falta cobertura de campos o autorización.
+
+## SPEC-05 — Pacientes
+
+**Requisito:** Registro con DNI único, nombre, nacimiento, sexo, teléfono opcional, gravedad Leve/Medio/Grave. Seguro y HC automáticos desde simuladores. Condición inicial Internado; no aparece en alta de registro. En listado aparece como texto; solo editar permite Internado/En alta. Ver HC si disponible. CRUD con protección de dependencias.
+
+**Aceptación:** Duplicados 409; datos de seguro y HC coinciden con módulos externos; condición no editable desde tabla.
+
+## SPEC-06 — Simulación estable
+
+**Requisito:** Simuladores HTTP en repositorio y servicio Cloud Run independientes. Perfil por servicio y sujeto pseudonimizado; generar una vez con PRNG/fixtures, persistir también ausencia de datos. UNIQUE(service,subject_key); transacción INSERT ON CONFLICT y lectura ganadora. Redis opcional; edición explícita versionada.
+
+**Aceptación:** Mismo DNI produce mismo contenido tras reinicio, concurrencia y borrado de caché; diferentes DNI pueden coincidir; resultado negativo estable.
+
+## SPEC-07 — Historial clínico
+
+**Requisito:** Consultar DNI, devolver disponibilidad y atenciones ficticias; últimas diez consultas por servicio; gestión CRUD de registros simulados y de historial visible según demo.
+
+**Aceptación:** Registro de pacientes y búsqueda HC devuelven misma disponibilidad; sin datos mostrar No disponible.
+
+## SPEC-08 — Laboratorio
+
+**Requisito:** Consultar DNI y resultados sintéticos (nombre de examen, fecha, resultado ficticio, estado); últimas diez consultas; CRUD simulado.
+
+**Aceptación:** Resultados estables y etiquetados; ninguna interpretación diagnóstica real.
+
+## SPEC-09 — Imágenes
+
+**Requisito:** Consultar DNI, fecha, tipo de estudio e informe sintético; últimas diez consultas; CRUD simulado.
+
+**Aceptación:** Resultados estables; no adjuntar imágenes reales ni fabricar informes presentados como reales.
+
+## SPEC-10 — Seguros
+
+**Requisito:** Consultar DNI; afiliación activa muestra aseguradora SIS, EsSalud, MAPFRE, Pacífico, Rímac, La Positiva u otra; sin activa solo No disponible. Últimas diez consultas; CRUD simulado.
+
+**Aceptación:** Misma afiliación en registro, listado y servicio; ausencia no se regenera.
+
+## SPEC-11 — Recetas
+
+**Requisito:** CRUD de recetas ficticias asociadas a paciente registrado; prescriptor, medicamento e indicaciones. Acceso a los tres roles según demo; no constituye prescripción válida.
+
+**Aceptación:** FK paciente; marcado visible SIMULADO; no salida hacia farmacias reales.
+
+## SPEC-12 — Órdenes
+
+**Requisito:** ADMIN_TI y MEDICO generan, ven, editan y cancelan/eliminan órdenes simuladas a laboratorio, banco de sangre, imágenes, farmacia; DNI registrado, detalle, prioridad, observaciones, estado.
+
+**Aceptación:** Enfermería recibe 403; envío a mock idempotente; cambios auditados.
+
+## SPEC-13 — Farmacia
+
+**Requisito:** CRUD solicitud con DNI registrado, sección, sala/ubicación exacta, cama, medicamento, cantidad entera positiva, referencia opcional, prioridad y observación; estado simulado. Mock recibe solicitud y devuelve identificador/estado.
+
+**Aceptación:** Rechazar datos de ubicación incompletos; reintentos no duplican; consulta consistente por DNI.
+
+## SPEC-14 — Auditoría
+
+**Requisito:** Registrar autenticación, accesos, consultas manuales/automáticas, CRUD, denegaciones y fallos de integraciones; actor, rol, timestamp UTC, módulo, acción, referencia pseudonimizada, resultado, correlation_id. Solo lectura admin, filtros y paginación. Historiales de últimas 10 consultas son editables según demo, pero auditoría independiente append-only.
+
+**Aceptación:** Médico y enfermería 403; sin endpoint de edición/borrado; no claves ni payloads sensibles.
+
+## SPEC-15 — Persistencia
+
+**Requisito:** PostgreSQL con migraciones, FK, índices, constraints, timestamps y borrado lógico cuando corresponda. Redis para sesiones/caché, no fuente de verdad de simulaciones.
+
+**Aceptación:** Reinicio conserva datos; FK impide huérfanos; migraciones y seeds reproducibles.
+
+## SPEC-16 — Interfaz
+
+**Requisito:** Replicar demo v8: azul #103952, turquesa #087e8b, sidebar, dashboard, formularios, tablas CRUD y filtros; responsive; estados carga, vacío y error.
+
+**Aceptación:** Pruebas de navegación y formularios para los tres roles.
+
+## SPEC-17 — Seguridad y privacidad
+
+**Requisito:** Entorno académico restringido, datos clínicos ficticios señalizados; identidad real solo con autorización, minimización, retención limitada, TLS y acceso controlado. Separar identificadores reales de fixtures clínicos mediante HMAC secreto. No exponer DNI en URL del navegador ni logs; POST para consultas sensibles.
+
+**Aceptación:** CI usa proveedor stub; revisión de secretos, CSRF, RBAC, validación de entradas; no datos personales en repositorio.
+
+## SPEC-18 — Operación y calidad
+
+**Requisito:** Docker Compose para desarrollo, health/readiness, pruebas unitarias/integración/E2E, OpenAPI, CI y despliegue obligatorio Cloud Run con DB/Redis gestionados.
+
+**Aceptación:** Build y pruebas reproducibles; CI obligatorio desde T003, CD automático tras merge exitoso a main una vez autorizada la infraestructura, dominio propio HTTPS obligatorio para la sustentación.
+
+## SPEC-19 — CI/CD, dominio y demostración
+**Requisito:** Dos repositorios, dos pipelines independientes, dos servicios Cloud Run. CI en cada PR/push con lint, tests, build; CD en main si CI pasa, imagen etiquetada por commit, smoke test y retorno a revisión anterior si falla. Dominio propio HTTPS para aplicación principal; API simulada puede mantener URL Cloud Run autenticada. Secretos fuera del repositorio; Workload Identity Federation para despliegue. No requiere Kubernetes ni balanceador propio salvo necesidad del dominio.
+**Aceptación:** URL HTTPS con dominio comprado por el usuario, ambos servicios desplegados independientemente, pipelines verdes, tres roles comprobados y persistencia de simulaciones tras redeploy. Prueba real de ambas APIs de identidad por separado y demostración del failover con consentimiento, en ambiente privado; público solo datos ficticios.
+
+## Decisiones propuestas
+- Angular/Express/PostgreSQL/Redis; conservar arquitectura monolítica modular.
+- Persistencia estable para todos los simuladores, no solo HC y seguros.
+- CRUD del demo se conserva para datos ficticios; en producción clínica se requiere redefinir permisos de prescripción y retención.
+- Dos proveedores reales sin seleccionar; documentación oficial https://www.gob.pe/13549.

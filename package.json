@@ -1,0 +1,41 @@
+{
+  "name": "siae-hra",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "scripts": {
+    "build:frontend": "ng build",
+    "build:backend": "tsc -p backend/tsconfig.json",
+    "build": "npm run build:frontend && npm run build:backend",
+    "start": "node --env-file-if-exists=.env dist/backend/server.js",
+    "db:migrate": "node --env-file-if-exists=.env dist/backend/migrate.js",
+    "lint": "eslint backend/src frontend/src tests eslint.config.mjs",
+    "typecheck": "ngc --noEmit -p frontend/tsconfig.json && tsc --noEmit -p backend/tsconfig.json",
+    "test": "node --env-file-if-exists=.env --test tests/smoke.test.mjs",
+    "verify": "npm run lint && npm run typecheck && npm run build && npm run db:migrate && npm test"
+  },
+  "dependencies": {
+    "@angular/common": "^22.0.0",
+    "@angular/core": "^22.0.0",
+    "@angular/platform-browser": "^22.0.0",
+    "express": "^5.0.0",
+    "pg": "^8.23.1",
+    "redis": "^5.12.4",
+    "rxjs": "^7.8.0",
+    "tslib": "^2.8.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.0.0",
+    "@angular/cli": "^22.0.0",
+    "@angular/compiler": "^22.0.0",
+    "@angular/compiler-cli": "^22.0.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^26.0.0",
+    "@types/pg": "^8.23.1",
+    "eslint": "^10.16.0",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.74.0"
+  }
+}

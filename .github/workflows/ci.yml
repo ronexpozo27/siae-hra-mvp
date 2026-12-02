@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: SIAE-HRA CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      POSTGRES_DB: siae_hra_ci
+      POSTGRES_USER: siae_hra_ci
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_PORT: 15432
+      REDIS_PORT: 16379
+      CHROME_BIN: google-chrome
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: siae_hra_ci
+          POSTGRES_USER: siae_hra_ci
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 15432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U siae_hra_ci -d siae_hra_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+      redis:
+        image: redis:8.2-alpine
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.14.0'
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci --engine-strict
+      - name: Lint
+        run: npm run lint
+      - name: Comprobar tipos
+        run: npm run typecheck
+      - name: Compilar Angular y Express
+        run: npm run build
+      - name: Migrar PostgreSQL
+        run: npm run db:migrate
+      - name: Ejecutar pruebas smoke
+        run: npm test

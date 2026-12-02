@@ -1,0 +1,42 @@
+body {
+  margin: 0;
+  background: #f1f5f9;
+  color: #163449;
+  font: 15px 'Segoe UI', Arial, sans-serif;
+}
+
+header {
+  padding: 18px 24px;
+  background: #103952;
+  color: white;
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+header p {
+  margin: 4px 0 0;
+  color: #c1e1ec;
+}
+
+main {
+  max-width: 400px;
+  margin: 35px auto;
+  padding: 30px;
+  border-radius: 14px;
+  border-top: 4px solid #087e8b;
+  background: white;
+  box-shadow: 0 5px 24px #10395215;
+}
+
+h2 {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  main {
+    margin: 15px;
+  }
+}

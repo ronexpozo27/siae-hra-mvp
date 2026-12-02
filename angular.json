@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "cli": {
+    "analytics": false
+  },
+  "projects": {
+    "siae-hra": {
+      "projectType": "application",
+      "root": "frontend",
+      "sourceRoot": "frontend/src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": "dist/frontend",
+            "index": "frontend/src/index.html",
+            "browser": "frontend/src/main.ts",
+            "tsConfig": "frontend/tsconfig.json",
+            "styles": [
+              "frontend/src/styles.css"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
