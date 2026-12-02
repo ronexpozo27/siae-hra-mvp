@@ -234,3 +234,17 @@ La prueba automatizada de T009 usa un doble HTTP de forma predeterminada.
 Necesita una cuenta PostgreSQL de desarrollo que pueda crear y eliminar su
 base de pruebas temporal. Con `T009_LIVE=1` usa el simulador local
 configurado, con un secreto HMAC exclusivo de la prueba y DNI ficticio.
+
+## Órdenes de T011
+
+`/ordenes` permite a ADMIN_TI y MEDICO registrar y gestionar órdenes
+simuladas. La API usa `/api/v1/orders` con `GET` y `POST` en la raíz,
+`POST /search`, `POST /patient-lookup`, `GET/PATCH/DELETE /{id}` y
+`POST /{id}/retry`. El alta requiere `Idempotency-Key` en formato UUID.
+El paciente y el destino se fijan al registrar la orden porque el
+simulador solo admite cambios de estado para una orden existente.
+
+Si el simulador no confirma una operación, la orden conserva el último
+estado confirmado junto con la operación pendiente. **Reintentar** recupera
+esa operación desde PostgreSQL y reutiliza la clave original en el alta.
+La bitácora de órdenes registra las acciones y su resultado.

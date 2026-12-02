@@ -56,8 +56,9 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Evidencia local: `npm.cmd run verify` aprobó 28 pruebas, lint, tipos, compilación y migraciones. Chrome mostró el formulario y la etiqueta de simulación con los tres roles. La API verificó CRUD, búsqueda por DNI y texto, filtro por fecha, campos obligatorios, rechazo sin sesión o con paciente inexistente y protección contra bajas concurrentes de pacientes vinculados. PostgreSQL rechazó referencias huérfanas. Las recetas se gestionan íntegramente en el monolito.
 
 ## T011 — Órdenes
-- [ ] CRUD y envío a laboratorio, sangre, imágenes y farmacia.
-- Aceptación: Enfermería 403; reintento no duplica.
+- [x] CRUD y envío a laboratorio, sangre, imágenes y farmacia.
+- Aceptación: Enfermería 403; reintento no duplica; cambios auditados.
+- Evidencia local: `npm.cmd run verify` aprobó 29 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el formulario y los cuatro destinos para ADMIN_TI y MEDICO, y el bloqueo de ENFERMERIA. La prueba REST contra el simulador en 3001 y PostgreSQL en 25432 verificó cambios y bajas remotas, cuatro destinos, persistencia tras reiniciar Express y el simulador, conciliación de respuestas perdidas con la misma clave y rechazo de una conexión caída. PostgreSQL conservó exactamente cinco órdenes para las cinco solicitudes ficticias. La auditoría local registró acciones y confirmaciones o fallos.
 
 ## T012 — Farmacia
 - [ ] CRUD solicitudes por DNI, sección, sala, cama y cantidad.

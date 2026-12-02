@@ -1,0 +1,118 @@
+<h1>Órdenes</h1>
+<p class="breadcrumb">Panel institucional / Órdenes</p>
+<section class="panel orders-panel" [attr.aria-busy]="busy()">
+  <div class="users-actions">
+    <button type="button" [class.secondary]="mode() !== 'create'" (click)="start()" [disabled]="busy()">Generar orden</button>
+    <button type="button" [class.secondary]="mode() === 'create'" (click)="list()" [disabled]="busy()">Ver órdenes</button>
+  </div>
+  <p class="notice"><strong>ÓRDENES SIMULADAS.</strong> Demostración académica con el simulador interservicios.</p>
+  @switch (mode()) {
+    @case ('list') {
+      <h2>Órdenes registradas</h2>
+      <form class="users-fields" (submit)="filter($event)">
+        <div><label for="order-query">Buscar por DNI, código, destino o estado</label><input id="order-query" name="q" maxlength="160" placeholder="Filtrar registros"></div>
+        <div><label for="order-destination-filter">Destino</label><select id="order-destination-filter" name="destination"><option value="">Todos</option>
+          @for (key of destinationKeys; track key) { <option [value]="key">{{ destinations[key] }}</option> }
+        </select></div>
+        <div><label for="order-state-filter">Estado</label><select id="order-state-filter" name="status"><option value="">Todos</option>
+          @for (key of stateKeys; track key) { <option [value]="key">{{ states[key] }}</option> }
+        </select></div>
+        <div class="users-actions"><button type="submit" [disabled]="busy()">Filtrar</button></div>
+      </form>
+      <div class="users-table">
+        <table>
+          <thead><tr><th>Código</th><th>Fecha y hora</th><th>DNI</th><th>Paciente</th><th>Destino</th><th>Solicitud</th><th>Prioridad</th><th>Observaciones</th><th>Estado</th><th>Solicitado por</th><th>Acciones</th></tr></thead>
+          <tbody>
+            @for (row of rows(); track row.id) {
+              <tr>
+                <td>ORD-{{ row.id.slice(0, 8) }}</td><td>{{ row.createdAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</td>
+                <td>{{ row.dni }}</td><td>{{ row.patient }}</td><td>{{ destinations[row.destination] }}</td>
+                <td class="order-text">{{ row.detail }}</td><td>{{ row.priority }}</td><td class="order-text">{{ row.notes || '—' }}</td>
+                <td>{{ states[row.status] }} (simulada)<br><small>{{ integration(row) }}</small></td><td>{{ row.actor }}</td>
+                <td><div class="users-actions">
+                  <button type="button" class="secondary" (click)="inspect(row.id, 'detail')" [disabled]="busy()">Ver</button>
+                  @if (row.pendingAction) {
+                    <button type="button" (click)="retry(row.id)" [disabled]="busy()">Reintentar</button>
+                  } @else {
+                    <button type="button" (click)="inspect(row.id, 'edit')" [disabled]="busy()">Editar</button>
+                    <button type="button" class="danger" (click)="remove(row.id)" [disabled]="busy()">Eliminar</button>
+                  }
+                </div></td>
+              </tr>
+            } @empty { @if (!busy() && !error()) { <tr><td colspan="11">No hay registros.</td></tr> } }
+          </tbody>
+        </table>
+      </div>
+      @if (page() > 1 || hasMore()) {
+        <div class="users-actions">
+          <button type="button" class="secondary" (click)="load(page() - 1)" [disabled]="busy() || page() === 1">Anterior</button>
+          <button type="button" class="secondary" (click)="load(page() + 1)" [disabled]="busy() || !hasMore()">Siguiente</button>
+        </div>
+      }
+    }
+    @case ('detail') {
+      @if (selected(); as row) {
+        <h2>Detalle de orden simulada</h2>
+        <dl class="users-fields">
+          <div><dt>Código</dt><dd>ORD-{{ row.id.slice(0, 8) }}</dd></div>
+          <div><dt>DNI</dt><dd>{{ row.dni }}</dd></div>
+          <div><dt>Paciente</dt><dd>{{ row.patient }}</dd></div>
+          <div><dt>Destino</dt><dd>{{ destinations[row.destination] }}</dd></div>
+          <div><dt>Solicitud</dt><dd class="order-text">{{ row.detail }}</dd></div>
+          <div><dt>Prioridad</dt><dd>{{ row.priority }}</dd></div>
+          <div><dt>Observaciones</dt><dd class="order-text">{{ row.notes || '—' }}</dd></div>
+          <div><dt>Estado</dt><dd>{{ states[row.status] }} (simulada)</dd></div>
+          <div><dt>Integración</dt><dd>{{ integration(row) }}</dd></div>
+          <div><dt>Fecha y hora</dt><dd>{{ row.createdAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd></div>
+          <div><dt>Solicitado por</dt><dd>{{ row.actor }}</dd></div>
+        </dl>
+        <div class="users-actions">
+          @if (row.pendingAction) { <button type="button" (click)="retry(row.id)" [disabled]="busy()">Reintentar</button> }
+          @else {
+            <button type="button" (click)="inspect(row.id, 'edit')" [disabled]="busy()">Editar</button>
+            <button type="button" class="danger" (click)="remove(row.id)" [disabled]="busy()">Eliminar</button>
+          }
+          <button type="button" class="secondary" (click)="list()" [disabled]="busy()">Cerrar</button>
+        </div>
+      }
+    }
+    @default {
+      <h2>{{ selected() ? 'Editar orden simulada' : 'Nueva orden interservicios' }}</h2>
+      <form (submit)="save($event)" (reset)="clear()">
+        <div class="users-fields">
+          @if (selected(); as row) {
+            <div><strong>Paciente</strong><p>{{ row.patient }} · {{ row.dni }}</p></div>
+            <div><strong>Destino</strong><p>{{ destinations[row.destination] }}</p></div>
+            <div><label for="order-state">Estado (simulado)</label><select id="order-state" name="status" required>
+              @for (key of stateKeys; track key) { <option [value]="key" [selected]="key === row.status">{{ states[key] }}</option> }
+            </select></div>
+          } @else {
+            <div><label for="order-dni">DNI del paciente</label><input #dni id="order-dni" name="dni" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric"
+              [readOnly]="busy()" (input)="patient.set('')">
+              <div class="users-actions"><button type="button" class="secondary" (click)="lookup(dni.value)" [disabled]="busy() || dni.value.length !== 8">Buscar paciente</button></div>
+            </div>
+            <div><strong>Paciente identificado</strong><p role="status">{{ patient() || 'Ingrese DNI registrado.' }}</p></div>
+            <div><label for="order-destination">Servicio de destino</label><select id="order-destination" name="destination" required>
+              @for (key of destinationKeys; track key) { <option [value]="key">{{ destinations[key] }}</option> }
+            </select></div>
+          }
+          <div><label for="order-detail">Examen, procedimiento o pedido solicitado (ficticio)</label>
+            <textarea id="order-detail" name="detail" [value]="selected()?.detail ?? ''" maxlength="2000" required></textarea></div>
+          <div><label for="order-priority">Prioridad administrativa</label><select id="order-priority" name="priority" required>
+            @for (value of priorities; track value) { <option [value]="value" [selected]="value === (selected()?.priority ?? 'Normal')">{{ value }}</option> }
+          </select></div>
+          <div><label for="order-notes">Observaciones (opcional)</label>
+            <textarea id="order-notes" name="notes" [value]="selected()?.notes ?? ''" maxlength="2000"></textarea></div>
+        </div>
+        <div class="users-actions">
+          <button type="submit" [disabled]="busy()">{{ selected() ? 'Guardar cambios' : 'Registrar orden' }}</button>
+          @if (!selected()) { <button type="reset" class="secondary" [disabled]="busy()">Limpiar</button> }
+          @else { <button type="button" class="secondary" (click)="list()" [disabled]="busy()">Cancelar edición</button> }
+        </div>
+      </form>
+    }
+  }
+  @if (busy()) { <p role="status">Procesando…</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p role="status">{{ notice() }}</p> }
+</section>

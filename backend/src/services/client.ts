@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { object, validDni } from '../identity/provider';
 import type { Profile, ProfileInput, Service } from './types';
 import { parseProfile } from './validation';
+import { isOrderStatus, type Destination, type OrderStatus } from '../orders/types';
 
 export const recordId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -49,13 +50,16 @@ function record(service: Service, value: unknown): RemoteRecord {
 }
 
 export function createSimulatorClient(fetcher = fetch) {
-  async function request(service: Service, path: string, method: string, body?: object) {
+  async function request(service: Service | 'orders', path: string, method: string, body?: object, idempotencyKey?: string) {
     const settings = config();
     if (!settings) throw new SimulatorError();
     try {
       const response = await fetcher(new URL('/mock/v1/' + service + path, settings.url), {
         method,
-        headers: { Authorization: 'Bearer ' + settings.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: {
+          Authorization: 'Bearer ' + settings.token, ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
         body: body ? JSON.stringify(body) : undefined,
         redirect: 'manual',
         cache: 'no-store',
@@ -91,6 +95,22 @@ export function createSimulatorClient(fetcher = fetch) {
     async manage(service: Service, id: string, method: 'GET' | 'PATCH' | 'DELETE', input?: ProfileInput): Promise<RemoteRecord> {
       if (!recordId.test(id)) throw new SimulatorError(400);
       return record(service, await request(service, '/records/' + id, method, input));
+    },
+    async sendOrder(key: string, destination: Destination, idempotencyKey: string) {
+      const row = object(await request('orders', '', 'POST', { subjectKey: key, destination }, idempotencyKey));
+      if (row?.simulated !== true || typeof row.id !== 'string' || !recordId.test(row.id)
+        || row.destination !== destination || !isOrderStatus(row.status)) throw new SimulatorError();
+      return { id: row.id, status: row.status };
+    },
+    async changeOrder(id: string, key: string, destination: Destination, operation: 'PATCH' | 'DELETE', status: OrderStatus) {
+      try {
+        const row = object(await request('orders', '/' + id, operation, operation === 'PATCH' ? { status } : undefined));
+        if (row?.simulated !== true || row.id !== id || row.subjectKey !== key
+          || row.destination !== destination || row.status !== status) throw new SimulatorError();
+      } catch (error) {
+        // Una baja anterior pudo completarse aunque se perdiera la respuesta.
+        if (!(operation === 'DELETE' && error instanceof SimulatorError && error.status === 404)) throw error;
+      }
     },
   };
 }
