@@ -1,6 +1,6 @@
 # Tareas MVP
 
-Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y actualizar checkbox. CI debe mantenerse verde.
+Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la rama local `feat/mvp-final`, con pruebas locales y un commit por tarea. Posponer pushes, PR y GitHub Actions hasta T016. Conservar el workflow CI y las reglas de protección de `main`.
 
 ## T001 — Inicializar proyecto
 - [x] Angular, Express TypeScript, revisar demo y repo existente; no sobrescribir trabajo.
@@ -30,46 +30,59 @@ Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y 
 - Evidencia local: `npm run verify` pasó con 14 pruebas. Chrome validó los menús y tarjetas de los tres roles, el bloqueo de rutas directas, la recarga con sesión, el cierre de sesión y el diseño móvil. Express devolvió HTTP 401 sin sesión y 403 a los roles sin permiso. Se capturaron los tres dashboards con usuarios ficticios y el prototipo conservó su SHA-256.
 
 ## T006 — Usuarios
-- [ ] CRUD y protección último administrador.
+- [x] CRUD y protección último administrador.
 - Aceptación: Alta de cuenta permite login; restricciones verificadas.
+- Evidencia local: `npm run verify` pasó con 18 pruebas. Chrome verificó el alta y listado. Las cuentas de los tres roles iniciaron sesión. PostgreSQL rechazó duplicados, conservó un administrador ante bajas concurrentes y revocó las sesiones al cambiar rol o contraseña, desactivar o eliminar.
 
 ## T007 — Dos APIs reales de identidad
 - [ ] Adaptadores A principal y B respaldo secuencial; contratos, timeout y manejo de fallos; stubs para CI.
 - Aceptación: A exitosa no invoca B; fallo recuperable de A activa B una vez; fallo doble controlado; DNI inválido no consulta; ambos proveedores reales verificados individualmente con autorización y campos completos.
+- Evidencia local: `npm run verify` pasó con 24 pruebas. Los stubs validaron los adaptadores de Verifik A y mblapirest B, éxito de A, respaldo secuencial, timeout, red, 429 y 5xx, inexistencia definitiva, entradas inválidas y respuestas incompletas sin combinar campos. El endpoint exige sesión y verifica origen.
+- Cierre provisional aprobado: implementación técnica y 24 pruebas locales aprobadas. El modo real permanece deshabilitado. Antes de la aceptación final del MVP se requieren autorización institucional, tokens con todos los campos habilitados y verificación privada individual de ambos proveedores con datos autorizados.
 
 ## T008 — Pacientes
-- [ ] CRUD, autocompletado, seguro y HC automáticos, gravedad; condición solo editable en edición.
+- [x] CRUD, autocompletado, seguro y HC automáticos, gravedad; condición solo editable en edición.
 - Aceptación: DNI único, HC visible si disponible y condición inicial Internado.
+- Evidencia local: `npm.cmd run verify` pasó con 26 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el autocompletado identificado como ficticio y la ausencia de Condición en el alta. La API verificó acceso de los tres roles, búsqueda y filtros, rechazo de DNI duplicado, condición inicial Internado, edición a En alta, acceso al HC y baja protegida por dependencias. Una prueba HTTP contra el simulador local confirmó que seguro e HC conservan el resultado por identificador opaco. Las pruebas también distinguieron la ausencia de datos de los fallos de conexión.
 
 ## T009 — Consultas externas
-- [ ] HC, laboratorio, imágenes, seguros; últimos 10 y CRUD simulado.
+- [x] HC, laboratorio, imágenes, seguros; últimos 10 y CRUD simulado.
 - Aceptación: Mismo DNI devuelve mismos perfiles; caída no equivale a ausencia.
+- Evidencia local: `npm.cmd run verify` aprobó 27 pruebas, lint, tipos, compilación y migraciones. Chrome verificó las cuatro vistas y el formulario de gestión. La prueba HTTP de T009 pasó contra el simulador en 3001 y PostgreSQL en 25432. Se comprobaron permisos de los tres roles, Bearer y HMAC sin enviar DNI, consultas repetidas, CRUD versionado, consistencia con Pacientes y diez consultas por servicio aun con concurrencia. La ausencia persistió tras una baja y el reinicio del simulador conservó los cuatro perfiles. Con el simulador detenido el cliente devolvió un fallo de integración.
 
 ## T010 — Recetas
-- [ ] CRUD de recetas ficticias.
+- [x] CRUD de recetas ficticias.
 - Aceptación: Paciente vinculado y etiqueta simulada.
+- Evidencia local: `npm.cmd run verify` aprobó 28 pruebas, lint, tipos, compilación y migraciones. Chrome mostró el formulario y la etiqueta de simulación con los tres roles. La API verificó CRUD, búsqueda por DNI y texto, filtro por fecha, campos obligatorios, rechazo sin sesión o con paciente inexistente y protección contra bajas concurrentes de pacientes vinculados. PostgreSQL rechazó referencias huérfanas. Las recetas se gestionan íntegramente en el monolito.
 
 ## T011 — Órdenes
-- [ ] CRUD y envío a laboratorio, sangre, imágenes y farmacia.
-- Aceptación: Enfermería 403; reintento no duplica.
+- [x] CRUD y envío a laboratorio, sangre, imágenes y farmacia.
+- Aceptación: Enfermería 403; reintento no duplica; cambios auditados.
+- Evidencia local: `npm.cmd run verify` aprobó 29 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el formulario y los cuatro destinos para ADMIN_TI y MEDICO, y el bloqueo de ENFERMERIA. La prueba REST contra el simulador en 3001 y PostgreSQL en 25432 verificó cambios y bajas remotas, cuatro destinos, persistencia tras reiniciar Express y el simulador, conciliación de respuestas perdidas con la misma clave y rechazo de una conexión caída. PostgreSQL conservó exactamente cinco órdenes para las cinco solicitudes ficticias. La auditoría local registró acciones y confirmaciones o fallos.
 
 ## T012 — Farmacia
-- [ ] CRUD solicitudes por DNI, sección, sala, cama y cantidad.
+- [x] CRUD solicitudes por DNI, sección, sala, cama y cantidad.
 - Aceptación: Ubicación obligatoria y solicitud remota consistente.
+- Evidencia local: `npm.cmd run verify` aprobó 30 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el formulario y la etiqueta de simulación con los tres roles. La prueba REST contra el simulador en 3001 y PostgreSQL en 25432 confirmó CRUD, rechazo de ubicación incompleta y cantidades inválidas, consulta por DNI, correspondencia de identificadores y estados, persistencia tras reiniciar Express y el simulador, y recuperación de altas, cambios y bajas tras respuestas perdidas. Dos reintentos concurrentes conservaron la misma solicitud. Se comprobó el fallo de conexión con el simulador detenido.
 
 ## T013 — Auditoría
-- [ ] Registrar login, navegación, consultas y CRUD de todos los roles desde los módulos existentes.
+- [x] Registrar login, navegación, consultas y CRUD de todos los roles desde los módulos existentes.
 - Aceptación: Solo admin consulta; sin modificación ni eliminación por API.
+- Evidencia local: `npm.cmd run verify` aprobó 31 pruebas, lint, tipos, compilación y migraciones en una base temporal. Chrome verificó la vista de solo lectura. Las pruebas confirmaron eventos de los tres roles, HTTP 401/403, filtros y paginación, persistencia al reiniciar Express, correlación de consultas y fallos del proveedor principal, referencias HMAC y exclusión de secretos y DNI completos incluso en nombres de usuario. La edición y baja del historial de consultas conservaron sus eventos. PostgreSQL rechazó UPDATE, DELETE y TRUNCATE sobre la bitácora.
 
 ## T014 — Validar MVP
-- [ ] Pruebas integradas, caché, permisos, errores y privacidad.
+- [x] Pruebas integradas, caché, permisos, errores y privacidad.
 - Aceptación: Flujo de tres roles y persistencia comprobados.
+- Evidencia local: `npm.cmd run verify` aprobó 31 pruebas del monolito. Compilación, migraciones y `npm.cmd test` aprobaron 22 pruebas del simulador. El flujo HTTP con datos ficticios verificó los tres roles y permisos de 11 módulos, alta de cuentas y paciente, los seis servicios REST, CRUD, auditoría, CSRF y recuperación idempotente tras una caída. Reiniciar ambos procesos Express, ambos PostgreSQL y Redis conservó los datos y las revocaciones. Redis respondió PONG, aplicó el límite de intentos y almacenó la revocación hasta el reinicio. Chrome contrastó paleta, tipografía, sidebar, panel y botones con el prototipo y verificó la vista móvil. Se confirmó el SHA-256 original y la exclusión de artefactos y secretos conocidos en Git.
+- Límite de T007: el modo real sigue deshabilitado. El autocompletado del flujo usó un stub marcado como simulado y sin verificación de identidad. La validación de ambos proveedores reales requiere autorización y datos autorizados en un entorno privado antes de la aceptación final del MVP.
 
 ## T015 — CD y Cloud Run
-- [ ] Dockerfile, secretos, migraciones, CD main, smoke y rollback.
-- Aceptación: Despliegue automático exitoso y URL HTTPS.
+- [x] Preparar en local Dockerfile, secretos, migraciones, configuración de CD, smoke y rollback.
+- Aceptación: Configuración y compilación local verificadas. Activación y despliegue reservados para T016.
+- Evidencia local: Docker construyó la imagen Linux amd64 y sirvió Angular y Express como usuario no root en el puerto 8091. La imagen aplicó nueve migraciones dos veces con PostgreSQL y verificó el healthcheck. Al detener y reiniciar Redis, `/readyz` devolvió 200/503/200 y `/healthz` continuó operativo. `npm.cmd run verify` aprobó 32 pruebas, incluida la autenticación IAM más Bearer con metadatos simulados. Actionlint y ShellCheck pasaron. El ensayo con herramientas simuladas confirmó promoción, conservación de la revisión previa ante fallo de la candidata, rollback tras fallo final y rechazo de un SHA obsoleto.
+- Pendiente para T016: aprovisionar recursos autorizados, configurar WIF y secretos reales, publicar el simulador manualmente, desplegar y verificar el CD y el dominio HTTPS. La identidad real permanece deshabilitada hasta completar T007.
 
 ## T016 — Dominio y sustentación
-- [ ] Configurar DNS/TLS del dominio comprado y validar ambas apps.
-- Aceptación: Dominio HTTPS y guion de pruebas final aprobado.
+- [ ] Validación integral, publicación de la rama, PR final, CI/CD del monolito, merge protegido, despliegue y DNS/TLS del dominio. Coordinar el despliegue manual del simulador en API-T007.
+- Aceptación: CI y CD verdes, ambos servicios verificados, dominio HTTPS y guion de pruebas final aprobado.
 

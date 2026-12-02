@@ -134,7 +134,7 @@ revoca la sesión mediante el endpoint de T004.
 | `/ordenes` | Sí | Sí | — |
 | `/usuarios`, `/auditoria` | Sí | — | — |
 
-Las vistas de módulos son provisionales. Express verifica la sesión y el
+Las vistas de los módulos pendientes son provisionales. Express verifica la sesión y el
 rol en cada prefijo reservado bajo `/api/v1` antes de ejecutar cualquier
 handler del módulo. Devuelve HTTP 401 sin sesión válida y 403 ante permisos
 insuficientes. Una operación autorizada devuelve 404 hasta que se implemente.
@@ -143,3 +143,167 @@ La matriz y los prefijos se definen en `backend/src/access/modules.ts`.
 `npm.cmd run verify` comprueba en Chrome los menús y tarjetas de los tres roles,
 las rutas directas, la recarga, el cierre de sesión y el diseño móvil. También
 comprueba desde HTTP que Express respete la misma matriz.
+
+## Gestión de usuarios de T006
+
+`/usuarios` ofrece registro, listado, búsqueda por nombre o usuario, filtros por
+rol y estado, detalle, edición y baja lógica. Solo `ADMIN_TI` puede acceder.
+
+| Método y ruta | Operación |
+| --- | --- |
+| `GET /api/v1/users` | Lista cuentas visibles. Admite `q`, `role` y `active=true\|false`. |
+| `POST /api/v1/users` | Crea una cuenta con `username`, `displayName`, `role` y `password`. |
+| `GET /api/v1/users/{id}` | Recupera el detalle de una cuenta. |
+| `PATCH /api/v1/users/{id}` | Actualiza `displayName`, `role`, `active` o una nueva `password`. |
+| `DELETE /api/v1/users/{id}` | Desactiva y oculta la cuenta. Conserva su identificador y nombre de usuario reservado. |
+
+Las escrituras verifican el origen. Las contraseñas iniciales o nuevas requieren
+al menos 12 caracteres y quedan almacenadas con Argon2id. Las respuestas
+devuelven `id`, `username`, `displayName`, `role` y `active`. Los cambios
+de rol, contraseña o desactivación revocan las sesiones existentes.
+
+## Consulta de identidad de T007
+
+`POST /api/v1/identity/lookup` requiere una sesión con acceso a Pacientes,
+origen de confianza y JSON `{"dni":"00000001"}`. El ejemplo usa un identificador
+ficticio. Una respuesta exitosa contiene `identity` con `dni`, `names`,
+`surnames`, `birthDate` (AAAA-MM-DD) y `sex` (M o F), además de `provider` y
+`simulated`. La respuesta usa `Cache-Control: no-store`.
+
+- A es Verifik, [Perú ID Completo](https://docs.verifik.co/verifik-es/identidad/peru-id-completo/).
+  B es mblapirest, [DNI Plus](https://mblapirest.com/doc/dni), con fecha de
+  nacimiento y sexo habilitados. La documentación de B describe datos
+  referenciales y campos sujetos a habilitación.
+- B solo se invoca después de un fallo recuperable de A o una respuesta inválida
+  o incompleta. Una coincidencia definitiva de inexistencia en A devuelve
+  HTTP 404. Un DNI inválido devuelve 400. Un resultado incompleto devuelve 502
+  si no hay un respaldo completo, y la indisponibilidad devuelve 503.
+- El modo real queda deshabilitado. Para la verificación privada se requieren
+  autorización institucional para ambos servicios, datos de prueba autorizados
+  y un token por producto. Inyecta los tokens en el entorno privado, junto con
+  las URLs de `.env.example`. Habilita `IDENTITY_MODE=real` e
+  `IDENTITY_REAL_AUTHORIZED=true` únicamente con esa autorización. Cada
+  proveedor tiene un timeout configurable de 4000 ms por defecto.
+- El backend registra proveedor, activación del respaldo y resultado, y
+  descarta la respuesta original de cada proveedor. Los stubs locales prueban
+  los adaptadores sin llamadas externas. La verificación real individual
+  permanece pendiente.
+
+## Gestión de pacientes de T008
+
+`/pacientes` está disponible para ADMIN_TI, MEDICO y ENFERMERIA. El DNI
+es único y se conserva al dar de baja un registro. El alta inicia en
+**Internado**. La condición solo se modifica desde **Editar**.
+
+| Método y ruta | Operación |
+| --- | --- |
+| `GET /api/v1/patients` | Lista la primera página de pacientes. |
+| `POST /api/v1/patients/search` | Busca por nombre o DNI con `q`. Admite `severity`, `condition` y `page`. |
+| `POST /api/v1/patients/preview` | Consulta identidad, seguro e historial con un cuerpo `{"dni":"00000001"}`. |
+| `POST /api/v1/patients` | Registra `dni`, `names`, `surnames`, `birthDate`, `sex`, `severity` y `phone` opcional. |
+| `GET /api/v1/patients/{id}` | Consulta el detalle e historial simulado cuando está disponible. |
+| `PATCH /api/v1/patients/{id}` | Edita los campos de registro salvo el DNI y permite actualizar `condition`. |
+| `DELETE /api/v1/patients/{id}` | Da de baja el registro. Devuelve 409 si tiene dependencias. |
+
+Para autocompletar en desarrollo, usa `IDENTITY_MODE=stub` y los DNI
+ficticios `00000001` o `00000002`. El stub queda identificado como
+simulado y la identidad permanece sin verificar. Para consultar el
+simulador, configura `MOCK_BASE_URL`, el `MOCK_INTERNAL_TOKEN` compartido
+y un `MOCK_HMAC_SECRET` estable de al menos 32 bytes. El simulador recibe
+un identificador derivado del DNI. **No disponible** indica ausencia de
+datos. Los fallos de conexión o respuesta se muestran por separado.
+
+## Consultas externas de T009
+
+Historial clínico, Laboratorio, Imágenes y Seguros ofrecen una consulta por
+DNI, las últimas diez consultas por servicio y la gestión de perfiles
+simulados. Los tres roles tienen acceso. El monolito usa la configuración
+`MOCK_*` de T008 para conectarse al simulador en `127.0.0.1:3001`. Las
+consultas de Pacientes y de estos módulos leen el mismo perfil del simulador.
+Las lecturas usan `no-store` y las vistas se actualizan tras los cambios.
+
+| Método y ruta bajo `/api/v1/services/{hc\|lab\|img\|insurance}` | Operación |
+| --- | --- |
+| `POST /query` | Consulta con `{"dni":"00000001"}`. Devuelve disponibilidad o 503 por fallo de integración. |
+| `GET /consultations?limit=10` | Consulta el historial reciente del servicio. |
+| `GET/PATCH/DELETE /consultations/{id}` | Consulta, edita el resumen visible o elimina una entrada del historial. |
+| `GET/POST /records` | Lista perfiles o crea uno con `dni`, `available` y `data`. |
+| `GET/PATCH/DELETE /records/{id}` | Consulta, actualiza `available` y `data`, o elimina un perfil. |
+
+La prueba automatizada de T009 usa un doble HTTP de forma predeterminada.
+Necesita una cuenta PostgreSQL de desarrollo que pueda crear y eliminar su
+base de pruebas temporal. Con `T009_LIVE=1` usa el simulador local
+configurado, con un secreto HMAC exclusivo de la prueba y DNI ficticio.
+
+## Órdenes de T011
+
+`/ordenes` permite a ADMIN_TI y MEDICO registrar y gestionar órdenes
+simuladas. La API usa `/api/v1/orders` con `GET` y `POST` en la raíz,
+`POST /search`, `POST /patient-lookup`, `GET/PATCH/DELETE /{id}` y
+`POST /{id}/retry`. El alta requiere `Idempotency-Key` en formato UUID.
+El paciente y el destino se fijan al registrar la orden porque el
+simulador solo admite cambios de estado para una orden existente.
+
+Si el simulador no confirma una operación, la orden conserva el último
+estado confirmado junto con la operación pendiente. **Reintentar** recupera
+esa operación desde PostgreSQL y reutiliza la clave original en el alta.
+La bitácora de órdenes registra las acciones y su resultado.
+
+## Solicitudes de farmacia de T012
+
+`/farmacia` permite a los tres roles gestionar solicitudes simuladas.
+Bajo `/api/v1/pharmacy-requests` están `GET` y `POST` en la raíz,
+`POST /search`, `POST /patient-lookup`, `GET/PATCH/DELETE /{id}` y
+`POST /{id}/retry`. El alta exige `Idempotency-Key` en formato UUID.
+`POST /api/v1/services/pharmacy/query` recibe el DNI en JSON y devuelve
+los registros remotos y las operaciones locales pendientes por separado.
+
+El simulador recibe el identificador derivado del DNI, sección, sala,
+cama, medicamento y cantidad. En edición también admite cambios de estado.
+La referencia, la prioridad y las observaciones se guardan en el monolito.
+La cantidad admite enteros de 1 a 9999 según el prototipo. Los cambios
+remotos pendientes conservan los valores confirmados hasta el reintento.
+
+## Auditoría de T013
+
+`/auditoria` muestra la bitácora de solo lectura a ADMIN_TI.
+`GET /api/v1/audit` lista eventos y admite filtros de módulo, rol, acción,
+resultado y fechas UTC. `POST /api/v1/audit/search` admite esos mismos
+filtros y búsqueda de texto en JSON. Ambos aceptan `page` y `limit`.
+`POST /api/v1/navigation/{module}` registra accesos permitidos o
+denegados según la sesión y los permisos aplicados por Express.
+
+La bitácora conserva el actor, su rol en el momento del evento, el
+resultado, un identificador de correlación y una referencia HMAC cuando
+corresponde. No guarda cuerpos de solicitud, contraseñas, tokens ni DNI
+completos. Si el nombre del actor contiene una secuencia de ocho
+dígitos, la vista muestra el identificador de la cuenta. PostgreSQL
+impide editar, eliminar y truncar los eventos. El historial editable de
+consultas se mantiene aparte.
+
+Para conservar separados los eventos de pruebas, ejecuta `npm.cmd run
+verify` contra una base PostgreSQL temporal.
+
+## Validación integral local de T014
+
+Con ambos proyectos compilados y sus archivos `.env` locales configurados,
+ejecuta desde `siae-hra`:
+
+```powershell
+node.exe --env-file-if-exists=.env tests/mvp-live.mjs
+```
+
+La prueba necesita que los puertos 3000 y 3001 estén libres. Usa bases de
+prueba temporales, cuentas ficticias y el stub de identidad. Reinicia los
+PostgreSQL y Redis de Docker Compose para comprobar la persistencia y
+cierra los procesos y bases temporales al terminar.
+
+## Preparación de despliegue de T015
+
+`docker build --platform linux/amd64 -t siae-hra:local .` compila Angular y
+Express en una imagen. El contenedor escucha en `PORT` y usa
+`DATABASE_URL` y `REDIS_URL` para conexiones gestionadas. La misma imagen
+ejecuta las migraciones con `node dist/backend/migrate.js`.
+
+Recursos, comandos y activación reservada para T016 en
+[Preparación de Cloud Run](deploy/README.md).

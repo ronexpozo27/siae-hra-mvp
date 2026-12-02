@@ -18,7 +18,7 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 
 **Requisito:** Administrador registra, lista, consulta, edita y elimina/desactiva cuentas de los tres roles. Usuario único; contraseña opcional al editar. Proteger cuenta activa y último administrador activo.
 
-**Aceptación:** Nuevas cuentas inician sesión; revocar sesiones tras desactivación o cambio de rol; sin hash en listados.
+**Aceptación:** Nuevas cuentas inician sesión. Se revocan sus sesiones al desactivar, eliminar o cambiar el rol o la contraseña. Las respuestas de gestión excluyen credenciales y hashes.
 
 ## SPEC-04 — Identidad real
 
@@ -108,11 +108,11 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 
 **Requisito:** Docker Compose para desarrollo, health/readiness, pruebas unitarias/integración/E2E, OpenAPI, CI y despliegue obligatorio Cloud Run con DB/Redis gestionados.
 
-**Aceptación:** Build y pruebas reproducibles; CI obligatorio desde T003, CD automático tras merge exitoso a main una vez autorizada la infraestructura, dominio propio HTTPS obligatorio para la sustentación.
+**Aceptación:** Build y pruebas reproducibles. El workflow de T003 permanece intacto durante el desarrollo local de T006 a T015. La validación remota y la activación del CD del sistema principal se realizan en T016 con la infraestructura autorizada y dominio propio HTTPS.
 
 ## SPEC-19 — CI/CD, dominio y demostración
-**Requisito:** Dos repositorios, dos pipelines independientes, dos servicios Cloud Run. CI en cada PR/push con lint, tests, build; CD en main si CI pasa, imagen etiquetada por commit, smoke test y retorno a revisión anterior si falla. Dominio propio HTTPS para aplicación principal; API simulada puede mantener URL Cloud Run autenticada. Secretos fuera del repositorio; Workload Identity Federation para despliegue. No requiere Kubernetes ni balanceador propio salvo necesidad del dominio.
-**Aceptación:** URL HTTPS con dominio comprado por el usuario, ambos servicios desplegados independientemente, pipelines verdes, tres roles comprobados y persistencia de simulaciones tras redeploy. Prueba real de ambas APIs de identidad por separado y demostración del failover con consentimiento, en ambiente privado; público solo datos ficticios.
+**Requisito:** Dos repositorios y dos servicios Cloud Run independientes. CI/CD se aplica únicamente a `siae-hra`. De T006 a T015 se trabaja en local en `feat/mvp-final`, con pruebas locales y un commit por tarea. Se conservan el CI y la protección de `main` sin ejecutar GitHub Actions durante esa etapa. T015 prepara CD, Docker y el despliegue. T016 publica el PR final, ejecuta CI, integra mediante merge protegido y activa CD con imagen etiquetada por commit, smoke y rollback. `siae-hra-apis` se despliega manualmente según API-T007 y puede conservar su URL Cloud Run autenticada. La aplicación principal usa dominio propio HTTPS. Los secretos quedan fuera del repositorio y el CD usa Workload Identity Federation.
+**Aceptación:** CI y CD del sistema principal pasan en T016 y la aplicación responde en el dominio HTTPS. Se comprueban el despliegue manual independiente del simulador, los tres roles y la persistencia de simulaciones tras redespliegue. Las APIs reales de identidad y su respaldo se prueban con consentimiento en ambiente privado. La demostración pública usa datos ficticios.
 
 ## Decisiones propuestas
 - Angular/Express/PostgreSQL/Redis; conservar arquitectura monolítica modular.

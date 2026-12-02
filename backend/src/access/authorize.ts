@@ -11,11 +11,11 @@ export function authorizeModule(sessions: ReturnType<typeof createSessions>, id:
         response.status(401).json({ error: 'Sesión no válida.' });
         return;
       }
+      response.locals.user = user;
       if (!canAccess(user.role, id)) {
         response.status(403).json({ error: 'Acceso denegado.' });
         return;
       }
-      response.locals.user = user;
       next();
     } catch {
       response.status(503).json({ error: 'Autenticación no disponible.' });

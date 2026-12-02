@@ -1,0 +1,32 @@
+export const services = ['hc', 'lab', 'img', 'insurance'] as const;
+export type Service = typeof services[number];
+
+export const catalog = {
+  insurer: ['SIS', 'EsSalud', 'MAPFRE', 'Pacífico', 'Rímac', 'La Positiva', 'Otra'],
+  type: ['Evaluación simulada', 'Control simulado', 'Seguimiento simulado'],
+  exam: ['Hemograma simulado', 'Panel simulado de laboratorio'],
+  result: ['Resultado ficticio A', 'Resultado ficticio B'],
+  study: ['Radiografía simulada', 'Ecografía simulada'],
+  report: ['Informe ficticio A', 'Informe ficticio B'],
+} as const;
+
+export type ServiceData = {
+  hc: { attentions: { date: string; type: string }[] };
+  lab: { results: { date: string; exam: string; result: string; status: 'disponible' }[] };
+  img: { reports: { date: string; study: string; report: string }[] };
+  insurance: { insurer: string };
+};
+
+export type ProfileInput<S extends Service = Service> =
+  { available: true; data: ServiceData[S] } | { available: false; data: null };
+export type Profile<S extends Service = Service> = ProfileInput<S> & { simulated: true; version: number };
+export type SimulatedRecord = Profile & { id: string; dni: string | null };
+export type Outcome = 'Disponible' | 'No disponible' | 'Error de integración';
+export type Consultation = {
+  id: string;
+  createdAt: string;
+  patient: string | null;
+  dni: string | null;
+  actor: string;
+  outcome: Outcome;
+};

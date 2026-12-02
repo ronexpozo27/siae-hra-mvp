@@ -19,7 +19,7 @@ const apiPaths = [
   ['/usuarios', '/users'], ['/pacientes', '/patients'], ['/pacientes', '/identity/lookup'],
   ['/historial-clinico', '/services/hc/query'], ['/laboratorio', '/services/lab/records'],
   ['/imagenes', '/services/img/consultations'], ['/seguros', '/services/insurance/query'],
-  ['/recetas', '/prescriptions'], ['/ordenes', '/orders/registro-ficticio'],
+  ['/recetas', '/prescriptions'], ['/ordenes', '/orders'],
   ['/farmacia', '/pharmacy-requests'], ['/farmacia', '/services/pharmacy/query'], ['/auditoria', '/audit'],
 ];
 const scenarios = [
@@ -30,12 +30,15 @@ const scenarios = [
 
 test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000 }, async context => {
   process.env.SESSION_SECRET = randomBytes(32).toString('hex');
+  process.env.IDENTITY_MODE = 'stub';
   delete process.env.APP_ORIGIN;
   delete process.env.SESSION_TTL_SECONDS;
   const pool = createDatabasePool();
   const identities = [];
   const password = randomBytes(24).toString('hex');
-  const { app, closeDatabase } = createApp();
+  const { app, closeDatabase } = createApp(undefined, async () => ({
+    insurance: { status: 'absent' }, hc: { status: 'error' },
+  }), { list: async () => [] });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
   context.after(async () => {
@@ -127,7 +130,66 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           return response.status;
         }))`,
       );
-      assert.deepEqual(statuses, apiPaths.map(([path]) => scenario.denied.includes(path) ? 403 : 404));
+      assert.deepEqual(statuses, apiPaths.map(([path, endpoint]) => scenario.denied.includes(path) ? 403
+        : ['/users', '/patients', '/prescriptions', '/orders', '/pharmacy-requests', '/audit', '/services/lab/records', '/services/img/consultations'].includes(endpoint) ? 200 : 404));
+      await navigate('/recetas');
+      await waitFor(() => ui.evaluate(
+        'Boolean(document.querySelector("#rx-dni")) && document.querySelector(".prescriptions-panel").textContent.includes("RECETAS SIMULADAS")',
+      ), 'formulario de recetas simuladas');
+      if (!scenario.denied.includes('/ordenes')) {
+        await navigate('/ordenes');
+        await waitFor(() => ui.evaluate(
+          'document.querySelector("#order-destination")?.options.length === 4 && document.querySelector(".orders-panel").textContent.includes("ÓRDENES SIMULADAS")',
+        ), 'formulario de órdenes simuladas');
+      }
+      await navigate('/farmacia');
+      await waitFor(() => ui.evaluate(
+        'document.querySelector("#pharmacy-section")?.options.length === 7 && document.querySelector("#pharmacy-quantity")?.min === "1" && document.querySelector(".pharmacy-panel").textContent.includes("SOLICITUDES SIMULADAS")',
+      ), 'formulario de farmacia simulada');
+      if (scenario.role === 'ADMIN_TI') {
+        await navigate('/auditoria');
+        await waitFor(() => ui.evaluate(
+          'Boolean(document.querySelector("#audit-query")) && document.querySelector(".audit-panel").textContent.includes("Solo lectura")',
+        ), 'bitácora de auditoría de solo lectura');
+        for (const path of ['/historial-clinico', '/laboratorio', '/imagenes', '/seguros']) {
+          await navigate(path);
+          await waitFor(() => ui.evaluate(
+            'Boolean(document.querySelector("#service-dni")) && document.querySelector(".external-panel").textContent.includes("Datos simulados")',
+          ), 'consulta externa en ' + path);
+        }
+        await ui.evaluate(`
+          Array.from(document.querySelectorAll('.external-panel button'))
+            .find(button => button.textContent.includes('Gestionar registros')).click()
+        `);
+        await waitFor(() => ui.evaluate(
+          'Array.from(document.querySelectorAll(".external-panel button")).some(button => button.textContent.includes("Nuevo registro") && !button.disabled)',
+        ), 'gestión de registros simulados');
+        await ui.evaluate(`
+          Array.from(document.querySelectorAll('.external-panel button'))
+            .find(button => button.textContent.includes('Nuevo registro')).click()
+        `);
+        await waitFor(() => ui.evaluate(
+          'Boolean(document.querySelector("dialog[open] #record-dni")) && document.querySelector("dialog").textContent.includes("Aseguradora")',
+        ), 'formulario de seguro simulado');
+        await navigate('/usuarios');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#users-password"))'), 'formulario de usuarios');
+        const fixture = 't006-ui-' + randomBytes(8).toString('hex');
+        try {
+          await ui.evaluate(`
+            (() => {
+              document.querySelector('#users-name').value = 'Cuenta ficticia';
+              document.querySelector('#users-username').value = ${JSON.stringify(fixture)};
+              document.querySelector('#users-password').value = ${JSON.stringify(password)};
+              document.querySelector('.users-panel form').requestSubmit();
+            })()
+          `);
+          await waitFor(() => ui.evaluate('document.querySelector(".users-panel [role=status]")?.textContent.includes("Registro guardado")'), 'alta desde Angular');
+          await ui.evaluate('Array.from(document.querySelectorAll(".users-panel button")).find(button => button.textContent.includes("Ver usuarios")).click()');
+          await waitFor(() => ui.evaluate(`document.querySelector(".users-table")?.textContent.includes(${JSON.stringify(fixture)})`), 'listado de usuarios');
+        } finally {
+          await pool.query('DELETE FROM siae_hra.users WHERE username = $1', [fixture]);
+        }
+      }
       if (scenario.denied.includes('/ordenes')) {
         assert.equal(await ui.evaluate(`
           fetch('/api/v1/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
@@ -147,13 +209,29 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       await ui.evaluate('document.querySelector(\'.module-card[href="/pacientes"]\').click()');
       const patientsReady = () => waitFor(() => ui.evaluate(
         'location.pathname === "/pacientes" && document.querySelector(".dashboard-content h1")?.textContent === "Pacientes"',
-      ), 'vista provisional de Pacientes');
+      ), 'vista de Pacientes');
       await patientsReady();
       await ui.send('Page.reload');
       await patientsReady();
       assert.equal(await ui.evaluate('document.querySelector(".identity").textContent.trim()'), username + ' · ' + scenario.label);
 
       if (scenario.role === 'ADMIN_TI') {
+        await ui.evaluate(`
+          Array.from(document.querySelectorAll('.patients-panel button'))
+            .find(button => button.textContent.includes('Registrar paciente')).click()
+        `);
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#patient-dni"))'), 'formulario de pacientes');
+        assert.equal(await ui.evaluate('Boolean(document.querySelector("#patient-condition"))'), false);
+        await ui.evaluate(`
+          (() => {
+            const dni = document.querySelector('#patient-dni');
+            dni.value = '00000001';
+            dni.dispatchEvent(new Event('input', { bubbles: true }));
+          })()
+        `);
+        await waitFor(() => ui.evaluate(
+          'Boolean(document.querySelector("#patient-names")?.value && document.querySelector("#patient-sex")?.value) && document.querySelector(".patients-panel").textContent.includes("Identidad sin verificar")',
+        ), 'autocompletado identificado como ficticio');
         await ui.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
         assert.ok(await ui.evaluate(
           'document.documentElement.scrollWidth === innerWidth && document.querySelector(".sidebar nav").scrollWidth > innerWidth',
