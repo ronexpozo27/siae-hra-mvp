@@ -3,6 +3,7 @@ import express, { Router, type ErrorRequestHandler } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
+import { auditReference } from '../audit/recorder';
 import { object, validDni } from '../identity/provider';
 import { inTransaction } from '../infrastructure/transaction';
 import { createSimulatorClient, recordId, SimulatorError, subjectKey } from '../services/client';
@@ -211,6 +212,7 @@ export function ordersRouter(pool: Pool, client: ReturnType<typeof createSimulat
       }
       return { id: existing.id, code: 200 };
     });
+    auditReference(response, registration.id);
     result(response, await settle(registration.id, actor, 'send'), registration.code);
   });
 

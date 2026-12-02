@@ -66,8 +66,9 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Evidencia local: `npm.cmd run verify` aprobó 30 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el formulario y la etiqueta de simulación con los tres roles. La prueba REST contra el simulador en 3001 y PostgreSQL en 25432 confirmó CRUD, rechazo de ubicación incompleta y cantidades inválidas, consulta por DNI, correspondencia de identificadores y estados, persistencia tras reiniciar Express y el simulador, y recuperación de altas, cambios y bajas tras respuestas perdidas. Dos reintentos concurrentes conservaron la misma solicitud. Se comprobó el fallo de conexión con el simulador detenido.
 
 ## T013 — Auditoría
-- [ ] Registrar login, navegación, consultas y CRUD de todos los roles desde los módulos existentes.
+- [x] Registrar login, navegación, consultas y CRUD de todos los roles desde los módulos existentes.
 - Aceptación: Solo admin consulta; sin modificación ni eliminación por API.
+- Evidencia local: `npm.cmd run verify` aprobó 31 pruebas, lint, tipos, compilación y migraciones en una base temporal. Chrome verificó la vista de solo lectura. Las pruebas confirmaron eventos de los tres roles, HTTP 401/403, filtros y paginación, persistencia al reiniciar Express, correlación de consultas y fallos del proveedor principal, referencias HMAC y exclusión de secretos y DNI completos incluso en nombres de usuario. La edición y baja del historial de consultas conservaron sus eventos. PostgreSQL rechazó UPDATE, DELETE y TRUNCATE sobre la bitácora.
 
 ## T014 — Validar MVP
 - [ ] Pruebas integradas, caché, permisos, errores y privacidad.

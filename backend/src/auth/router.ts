@@ -129,6 +129,7 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
       return;
     }
 
+    response.locals.user = publicUser(user);
     response.cookie(cookieName, token, { ...cookieOptions, maxAge: ttl * 1000 });
     response.json({ user: publicUser(user) });
   });
@@ -136,6 +137,7 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
   router.get('/me', async (request, response) => {
     const user = await sessions.read(request);
     if (user) {
+      response.locals.user = user;
       response.json({ user: publicUser(user) });
       return;
     }
@@ -148,15 +150,17 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
       response.status(401).json(unauthenticated);
       return;
     }
-    const { rowCount } = await database.query(`
-      UPDATE siae_hra.sessions SET revoked_at = now()
-      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+    const { rows: [user] } = await database.query<SessionUser>(`
+      UPDATE siae_hra.sessions s SET revoked_at = now() FROM siae_hra.users u
+      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND s.user_id = u.id
+      RETURNING u.id, u.username, u.role
     `, [hash]);
     response.clearCookie(cookieName, cookieOptions);
-    if (!rowCount) {
+    if (!user) {
       response.status(401).json(unauthenticated);
       return;
     }
+    response.locals.user = user;
     await withRedis(client => client.set('siae:auth:revoked:' + hash, '1', { EX: defaultTtl })).catch(() => undefined);
     response.sendStatus(204);
   });

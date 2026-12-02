@@ -3,25 +3,28 @@ import { validDni, type Config, type Provider, type Result } from './provider';
 import { verifik } from './verifik';
 
 type Lookup = { status: number; body: object };
+type ObserveProvider = (provider: 'A' | 'B', outcome: Result['kind']) => void;
 
 export function createIdentityLookup(a?: Provider, b?: Provider, simulated = false) {
   function audit(provider: 'A' | 'B', result: Result): void {
     console.info(JSON.stringify({ event: 'identity.lookup', provider, fallback: provider === 'B', outcome: result.kind, simulated }));
   }
 
-  return async (input: unknown): Promise<Lookup> => {
+  return async (input: unknown, observe?: ObserveProvider): Promise<Lookup> => {
     if (!validDni(input)) return { status: 400, body: { error: 'El DNI debe tener ocho dígitos.' } };
     const unavailable = { status: 503, body: { error: 'Consulta de identidad no disponible.' } };
     if (!a || !b) return unavailable;
 
     const first = await a(input);
     audit('A', first);
+    observe?.('A', first.kind);
     if (first.kind === 'found') return { status: 200, body: { identity: first.identity, provider: 'A', simulated } };
     if (first.kind === 'not-found') return { status: 404, body: { error: 'DNI no encontrado.' } };
     if (first.kind === 'rejected') return unavailable;
 
     const second = await b(input);
     audit('B', second);
+    observe?.('B', second.kind);
     if (second.kind === 'found') return { status: 200, body: { identity: second.identity, provider: 'B', simulated } };
     if (first.kind === 'incomplete' || second.kind === 'incomplete') {
       return { status: 502, body: { error: 'No se obtuvo una identidad completa.' } };

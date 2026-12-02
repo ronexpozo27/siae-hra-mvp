@@ -263,3 +263,23 @@ cama, medicamento y cantidad. En edición también admite cambios de estado.
 La referencia, la prioridad y las observaciones se guardan en el monolito.
 La cantidad admite enteros de 1 a 9999 según el prototipo. Los cambios
 remotos pendientes conservan los valores confirmados hasta el reintento.
+
+## Auditoría de T013
+
+`/auditoria` muestra la bitácora de solo lectura a ADMIN_TI.
+`GET /api/v1/audit` lista eventos y admite filtros de módulo, rol, acción,
+resultado y fechas UTC. `POST /api/v1/audit/search` admite esos mismos
+filtros y búsqueda de texto en JSON. Ambos aceptan `page` y `limit`.
+`POST /api/v1/navigation/{module}` registra accesos permitidos o
+denegados según la sesión y los permisos aplicados por Express.
+
+La bitácora conserva el actor, su rol en el momento del evento, el
+resultado, un identificador de correlación y una referencia HMAC cuando
+corresponde. No guarda cuerpos de solicitud, contraseñas, tokens ni DNI
+completos. Si el nombre del actor contiene una secuencia de ocho
+dígitos, la vista muestra el identificador de la cuenta. PostgreSQL
+impide editar, eliminar y truncar los eventos. El historial editable de
+consultas se mantiene aparte.
+
+Para conservar separados los eventos de pruebas, ejecuta `npm.cmd run
+verify` contra una base PostgreSQL temporal.

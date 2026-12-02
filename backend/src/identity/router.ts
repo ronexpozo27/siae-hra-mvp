@@ -2,6 +2,7 @@ import express, { Router, type ErrorRequestHandler } from 'express';
 import { requestHasTrustedOrigin } from '../auth/router';
 import type { createIdentityLookup } from './lookup';
 import { object } from './provider';
+import { auditIdentityProvider } from '../audit/recorder';
 
 export function identityRouter(lookup: ReturnType<typeof createIdentityLookup>): Router {
   const router = Router();
@@ -17,7 +18,8 @@ export function identityRouter(lookup: ReturnType<typeof createIdentityLookup>):
     next();
   }, express.json({ limit: '1kb' }), async (request, response) => {
     const body = object(request.body);
-    const result = await lookup(body && Object.keys(body).length === 1 ? body.dni : undefined);
+    const dni = body && Object.keys(body).length === 1 ? body.dni : undefined;
+    const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome));
     response.status(result.status).json(result.body);
   });
 

@@ -2,6 +2,7 @@ import express, { Router, type ErrorRequestHandler } from 'express';
 import type { Pool } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
+import { auditOutcome, auditReference } from '../audit/recorder';
 import { object, validDni } from '../identity/provider';
 import { createSimulatorClient, recordId, SimulatorError, subjectKey } from './client';
 import type { Consultation, Outcome, Profile, Service, SimulatedRecord } from './types';
@@ -84,6 +85,7 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
       connection.release();
     }
     if (!result) throw new SimulatorError();
+    auditOutcome(response, result.available ? 'available' : 'absent');
     response.json({ ...result, patient: patient?.name ?? null });
   });
 
@@ -149,7 +151,9 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
     const profile = parseProfile(service, json.available, json.data === undefined ? null : json.data, true);
     if (!profile) throw new SimulatorError(400);
     const documents = await registeredDocuments();
-    response.status(201).json(present(await client.create(service, document, profile), documents));
+    const created = await client.create(service, document, profile);
+    auditReference(response, created.id);
+    response.status(201).json(present(created, documents));
   });
   router.get('/records/:id', async (request, response) => {
     const record = await client.manage(service, request.params.id, 'GET');

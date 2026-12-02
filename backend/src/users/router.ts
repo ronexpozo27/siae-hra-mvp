@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { roleLabels, type SessionUser } from '../access/modules';
 import { hashPassword, normalizeUsername } from '../auth/passwords';
 import { requestHasTrustedOrigin } from '../auth/router';
+import { auditReference } from '../audit/recorder';
 import type { createSessions } from '../auth/session';
 
 const columns = 'id, username, coalesce(display_name, username) AS "displayName", role, active';
@@ -106,6 +107,7 @@ export function usersRouter(pool: Pool, sessions: ReturnType<typeof createSessio
       RETURNING ${columns}
     `, [username, input.displayName, input.role, hash, input.active ?? true, sessions.tokenHash(request)]);
     if (!user) throw new UserError(401, 'Sesión no válida.');
+    auditReference(response, user.id);
     response.status(201).json({ user });
   });
 

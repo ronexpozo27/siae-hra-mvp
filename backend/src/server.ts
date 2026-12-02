@@ -1,7 +1,7 @@
 import express from 'express';
 import { resolve } from 'node:path';
 import { checkRedis, createDatabasePool } from './infrastructure';
-import { authRouter } from './auth/router';
+import { authRouter, requestHasTrustedOrigin } from './auth/router';
 import { createSessions } from './auth/session';
 import { authorizeModule } from './access/authorize';
 import { modules } from './access/modules';
@@ -16,6 +16,8 @@ import { services } from './services/types';
 import { prescriptionsRouter } from './prescriptions/router';
 import { ordersRouter } from './orders/router';
 import { pharmacyRouters } from './pharmacy/router';
+import { createAuditRecorder } from './audit/recorder';
+import { auditRouter } from './audit/router';
 
 const frontendPath = resolve(__dirname, '../frontend/browser');
 
@@ -23,6 +25,7 @@ export function createApp(lookup = configuredIdentityLookup(), profiles = create
   const app = express();
   const database = createDatabasePool();
   const sessions = createSessions(database);
+  const audit = createAuditRecorder(database, sessions.configured ? sessions.digest : undefined);
   database.on('error', () => console.error('Conexión inactiva de PostgreSQL interrumpida.'));
 
   app.get('/healthz', (_request, response) => {
@@ -45,9 +48,20 @@ export function createApp(lookup = configuredIdentityLookup(), profiles = create
     });
   });
 
-  app.use('/api/v1/auth', authRouter(database, sessions));
+  app.use('/api/v1/auth', audit('auth'), authRouter(database, sessions));
   for (const module of modules) {
-    for (const path of module.api) app.use('/api/v1' + path, authorizeModule(sessions, module.id));
+    const authorize = authorizeModule(sessions, module.id);
+    app.post('/api/v1/navigation/' + module.id, audit(module.id, { navigation: true }), authorize, (request, response) => {
+      if (!requestHasTrustedOrigin(request)) {
+        response.status(403).json({ error: 'Origen no permitido.' });
+        return;
+      }
+      response.sendStatus(204);
+    });
+    for (const path of module.api) {
+      const integration = path.startsWith('/services/') || ['/identity', '/orders', '/pharmacy-requests'].includes(path);
+      app.use('/api/v1' + path, audit(module.id, { integration }), authorize);
+    }
   }
   app.use('/api/v1/users', usersRouter(database, sessions));
   app.use('/api/v1/identity', identityRouter(lookup));
@@ -58,6 +72,7 @@ export function createApp(lookup = configuredIdentityLookup(), profiles = create
   app.use('/api/v1/pharmacy-requests', pharmacy.management);
   app.use('/api/v1/services/pharmacy', pharmacy.service);
   for (const service of services) app.use('/api/v1/services/' + service, serviceRouter(database, service, simulator));
+  app.use('/api/v1/audit', auditRouter(database));
   app.use('/api/v1', (_request, response) => response.status(404).json({ error: 'Ruta no implementada.' }));
   app.use(express.static(frontendPath));
   app.get(['/login', '/acceso-denegado', ...modules.map(module => '/' + module.path)], (_request, response) => {

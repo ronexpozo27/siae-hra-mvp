@@ -1,4 +1,4 @@
-import express, { Router, type ErrorRequestHandler } from 'express';
+import express, { Router, type ErrorRequestHandler, type Response } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
@@ -6,6 +6,7 @@ import type { createIdentityLookup } from '../identity/lookup';
 import { normalize, object, validDni, type Identity } from '../identity/provider';
 import { issueProof, proofSource } from './identity-proof';
 import type { createPatientProfiles } from './profiles';
+import { auditIdentityProvider, auditOutcome, auditQuery, auditReference, httpAuditOutcome } from '../audit/recorder';
 
 const severities = ['Leve', 'Medio', 'Grave'];
 const conditions = ['Internado', 'En alta'];
@@ -62,6 +63,14 @@ async function assertNoDependencies(client: PoolClient, id: string): Promise<voi
 
 export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdentityLookup>, profiles: ReturnType<typeof createPatientProfiles>): Router {
   const router = Router();
+  async function profiled(response: Response, dni: string) {
+    const result = await profiles(dni);
+    for (const service of ['hc', 'insurance'] as const) {
+      const status = result[service].status;
+      auditQuery(response, service, 'automatic_query', status === 'error' ? 'integration_error' : status, dni);
+    }
+    return result;
+  }
   router.use((request, response, next) => {
     if (['POST', 'PATCH', 'DELETE'].includes(request.method) && !requestHasTrustedOrigin(request)) {
       response.status(403).json({ error: 'Origen no permitido.' });
@@ -82,7 +91,7 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
     next();
   });
 
-  async function list(input: Record<string, unknown>) {
+  async function list(input: Record<string, unknown>, response: Response) {
     const { q = '', severity, condition, page = 1 } = input;
     if (typeof q !== 'string' || q.length > 160 || typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 10000
       || (severity !== undefined && (typeof severity !== 'string' || !severities.includes(severity)))
@@ -96,22 +105,23 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
         AND (strpos(dni, $3) > 0 OR strpos(lower(names || ' ' || surnames), lower($3)) > 0)
       ORDER BY surnames, names, id LIMIT $4 OFFSET $5
     `, [severity, condition, q.trim(), pageSize + 1, (page - 1) * pageSize]);
-    const patients = await Promise.all(rows.slice(0, pageSize).map(async row => ({ ...row, profiles: await profiles(row.dni) })));
+    const patients = await Promise.all(rows.slice(0, pageSize).map(async row => ({ ...row, profiles: await profiled(response, row.dni) })));
     return { patients, hasMore: rows.length > pageSize };
   }
 
   router.get('/', async (request, response) => {
     if (Object.keys(request.query).length) throw new PatientError(400, 'Envía los filtros en el cuerpo de la búsqueda.');
-    response.json(await list({}));
+    response.json(await list({}, response));
   });
 
   router.post('/search', async (request, response) => {
-    response.json(await list(body(request.body, ['q', 'severity', 'condition', 'page'])));
+    response.json(await list(body(request.body, ['q', 'severity', 'condition', 'page']), response));
   });
 
   router.post('/preview', async (request, response) => {
     const dni = dniValue(body(request.body, ['dni']).dni);
-    const result = await lookup(dni);
+    const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome));
+    auditOutcome(response, httpAuditOutcome(result.status, true));
     const payload = object(result.body);
     const identity = payload?.identity as Identity | undefined;
     const provider = payload?.provider;
@@ -122,14 +132,14 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
       ? issueProof(actor.id, identity, source) : undefined;
     response.json({
       identity: proof ? { identity, simulated, proof } : { error: payload?.error ?? 'Identidad no disponible.' },
-      profiles: await profiles(dni),
+      profiles: await profiled(response, dni),
     });
   });
 
   router.get('/:id', async (request, response) => {
     const { rows: [patient] } = await pool.query<Patient>(`SELECT ${columns} FROM ${table} ${visibleId}`, [request.params.id]);
     if (!patient) throw new PatientError(404, 'Paciente no encontrado.');
-    response.json({ patient: { ...patient, profiles: await profiles(patient.dni) } });
+    response.json({ patient: { ...patient, profiles: await profiled(response, patient.dni) } });
   });
 
   router.post('/', async (request, response) => {
@@ -143,6 +153,7 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 IN ('A','B') THEN now() ELSE NULL END)
       RETURNING ${columns}
     `, [dni, identity.names, identity.surnames, identity.birthDate, identity.sex, phone, severity, source]);
+    auditReference(response, patient.id);
     response.status(201).json({ patient });
   });
 

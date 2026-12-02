@@ -3,6 +3,7 @@ import express, { Router, type ErrorRequestHandler } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
+import { auditOutcome, auditReference } from '../audit/recorder';
 import { object, validDni } from '../identity/provider';
 import { inTransaction } from '../infrastructure/transaction';
 import { isOrderStatus, type OrderStatus } from '../orders/types';
@@ -231,6 +232,7 @@ export function pharmacyRouters(pool: Pool, client: ReturnType<typeof createSimu
       }
       return { id: existing.id, code: 200 };
     });
+    auditReference(response, registration.id);
     reply(response, await settle(registration.id, 'send'), registration.code);
   });
 
@@ -275,6 +277,7 @@ export function pharmacyRouters(pool: Pool, client: ReturnType<typeof createSimu
     const key = subjectKey(dni);
     if (!key) throw new SimulatorError();
     const records = await client.queryPharmacy(key);
+    auditOutcome(response, records.length ? 'available' : 'absent');
     const { rows } = await pool.query<PharmacyRequest>(`
       SELECT ${columns} ${source} WHERE p.dni = $1 AND ${visible} ORDER BY r.created_at DESC, r.id DESC
     `, [dni]);

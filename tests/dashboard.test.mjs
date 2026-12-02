@@ -131,7 +131,7 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         }))`,
       );
       assert.deepEqual(statuses, apiPaths.map(([path, endpoint]) => scenario.denied.includes(path) ? 403
-        : ['/users', '/patients', '/prescriptions', '/orders', '/pharmacy-requests', '/services/lab/records', '/services/img/consultations'].includes(endpoint) ? 200 : 404));
+        : ['/users', '/patients', '/prescriptions', '/orders', '/pharmacy-requests', '/audit', '/services/lab/records', '/services/img/consultations'].includes(endpoint) ? 200 : 404));
       await navigate('/recetas');
       await waitFor(() => ui.evaluate(
         'Boolean(document.querySelector("#rx-dni")) && document.querySelector(".prescriptions-panel").textContent.includes("RECETAS SIMULADAS")',
@@ -147,6 +147,10 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         'document.querySelector("#pharmacy-section")?.options.length === 7 && document.querySelector("#pharmacy-quantity")?.min === "1" && document.querySelector(".pharmacy-panel").textContent.includes("SOLICITUDES SIMULADAS")',
       ), 'formulario de farmacia simulada');
       if (scenario.role === 'ADMIN_TI') {
+        await navigate('/auditoria');
+        await waitFor(() => ui.evaluate(
+          'Boolean(document.querySelector("#audit-query")) && document.querySelector(".audit-panel").textContent.includes("Solo lectura")',
+        ), 'bitácora de auditoría de solo lectura');
         for (const path of ['/historial-clinico', '/laboratorio', '/imagenes', '/seguros']) {
           await navigate(path);
           await waitFor(() => ui.evaluate(

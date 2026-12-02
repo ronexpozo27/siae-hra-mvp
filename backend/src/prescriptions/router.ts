@@ -2,6 +2,7 @@ import express, { Router, type ErrorRequestHandler } from 'express';
 import type { Pool } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
+import { auditReference } from '../audit/recorder';
 import { object, validDni } from '../identity/provider';
 
 const table = 'siae_hra.prescriptions';
@@ -123,6 +124,7 @@ export function prescriptionsRouter(pool: Pool): Router {
       SELECT ${columns} FROM inserted r ${joins}
     `, [entry.dni, user.id, entry.prescriber, entry.medication, entry.instructions]);
     if (!prescription) throw new PrescriptionError(404, 'Paciente no registrado.');
+    auditReference(response, prescription.id);
     response.status(201).json({ prescription });
   });
 
