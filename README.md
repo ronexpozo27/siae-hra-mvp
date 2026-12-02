@@ -248,3 +248,18 @@ Si el simulador no confirma una operación, la orden conserva el último
 estado confirmado junto con la operación pendiente. **Reintentar** recupera
 esa operación desde PostgreSQL y reutiliza la clave original en el alta.
 La bitácora de órdenes registra las acciones y su resultado.
+
+## Solicitudes de farmacia de T012
+
+`/farmacia` permite a los tres roles gestionar solicitudes simuladas.
+Bajo `/api/v1/pharmacy-requests` están `GET` y `POST` en la raíz,
+`POST /search`, `POST /patient-lookup`, `GET/PATCH/DELETE /{id}` y
+`POST /{id}/retry`. El alta exige `Idempotency-Key` en formato UUID.
+`POST /api/v1/services/pharmacy/query` recibe el DNI en JSON y devuelve
+los registros remotos y las operaciones locales pendientes por separado.
+
+El simulador recibe el identificador derivado del DNI, sección, sala,
+cama, medicamento y cantidad. En edición también admite cambios de estado.
+La referencia, la prioridad y las observaciones se guardan en el monolito.
+La cantidad admite enteros de 1 a 9999 según el prototipo. Los cambios
+remotos pendientes conservan los valores confirmados hasta el reintento.

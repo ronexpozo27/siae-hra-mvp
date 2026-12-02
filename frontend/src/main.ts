@@ -11,6 +11,7 @@ import { PatientsComponent } from './patients';
 import { ExternalServicesComponent } from './external-services';
 import { PrescriptionsComponent } from './prescriptions';
 import { OrdersComponent } from './orders';
+import { PharmacyComponent } from './pharmacy';
 import { services } from '../../backend/src/services/types';
 
 const routes: Routes = [
@@ -27,6 +28,7 @@ const routes: Routes = [
           : module.id === 'patients' ? PatientsComponent
           : module.id === 'prescriptions' ? PrescriptionsComponent
           : module.id === 'orders' ? OrdersComponent
+          : module.id === 'pharmacy' ? PharmacyComponent
           : services.some(service => service === module.id) ? ExternalServicesComponent : ModuleView,
         canActivate: [requireModule(module.id)],
         data: { module: module.id },

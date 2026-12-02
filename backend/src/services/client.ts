@@ -3,6 +3,7 @@ import { object, validDni } from '../identity/provider';
 import type { Profile, ProfileInput, Service } from './types';
 import { parseProfile } from './validation';
 import { isOrderStatus, type Destination, type OrderStatus } from '../orders/types';
+import type { PharmacyChange, PharmacyFields } from '../pharmacy/types';
 
 export const recordId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -49,8 +50,18 @@ function record(service: Service, value: unknown): RemoteRecord {
   return { ...profile(service, value), id: row.id, subjectKey: row.subjectKey };
 }
 
+function pharmacyRecord(value: unknown, key: string) {
+  const row = object(value);
+  if (row?.simulated !== true || row.subjectKey !== key || typeof row.id !== 'string' || !recordId.test(row.id)
+    || typeof row.section !== 'string' || typeof row.room !== 'string' || typeof row.bed !== 'string'
+    || typeof row.medication !== 'string' || typeof row.quantity !== 'number' || !Number.isInteger(row.quantity)
+    || row.quantity < 1 || row.quantity > 2147483647 || !isOrderStatus(row.status)) throw new SimulatorError();
+  const { id, section, room, bed, medication, quantity, status, simulated } = row;
+  return { id, section, room, bed, medication, quantity, status, simulated };
+}
+
 export function createSimulatorClient(fetcher = fetch) {
-  async function request(service: Service | 'orders', path: string, method: string, body?: object, idempotencyKey?: string) {
+  async function request(service: Service | 'orders' | 'pharmacy', path: string, method: string, body?: object, idempotencyKey?: string) {
     const settings = config();
     if (!settings) throw new SimulatorError();
     try {
@@ -111,6 +122,29 @@ export function createSimulatorClient(fetcher = fetch) {
         // Una baja anterior pudo completarse aunque se perdiera la respuesta.
         if (!(operation === 'DELETE' && error instanceof SimulatorError && error.status === 404)) throw error;
       }
+    },
+    async sendPharmacy(key: string, input: PharmacyFields, idempotencyKey: string) {
+      const row = pharmacyRecord(await request('pharmacy', '', 'POST', { subjectKey: key, ...input }, idempotencyKey), key);
+      if (Object.entries(input).some(([field, expected]) => row[field as keyof PharmacyFields] !== expected)) throw new SimulatorError();
+      return row;
+    },
+    async patchPharmacy(id: string, key: string, patch: PharmacyChange) {
+      const row = pharmacyRecord(await request('pharmacy', '/' + id, 'PATCH', patch), key);
+      if (row.id !== id || Object.entries(patch).some(([field, expected]) => row[field as keyof PharmacyChange] !== expected)) throw new SimulatorError();
+      return row;
+    },
+    async deletePharmacy(id: string, key: string) {
+      try {
+        const row = pharmacyRecord(await request('pharmacy', '/' + id, 'DELETE'), key);
+        if (row.id !== id || row.status !== 'cancelada') throw new SimulatorError();
+      } catch (error) {
+        if (!(error instanceof SimulatorError && error.status === 404)) throw error;
+      }
+    },
+    async queryPharmacy(key: string) {
+      const result = object(await request('pharmacy', '/query', 'POST', { subjectKey: key }));
+      if (result?.simulated !== true || !Array.isArray(result.records)) throw new SimulatorError();
+      return result.records.map(row => pharmacyRecord(row, key));
     },
   };
 }

@@ -61,8 +61,9 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Evidencia local: `npm.cmd run verify` aprobó 29 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el formulario y los cuatro destinos para ADMIN_TI y MEDICO, y el bloqueo de ENFERMERIA. La prueba REST contra el simulador en 3001 y PostgreSQL en 25432 verificó cambios y bajas remotas, cuatro destinos, persistencia tras reiniciar Express y el simulador, conciliación de respuestas perdidas con la misma clave y rechazo de una conexión caída. PostgreSQL conservó exactamente cinco órdenes para las cinco solicitudes ficticias. La auditoría local registró acciones y confirmaciones o fallos.
 
 ## T012 — Farmacia
-- [ ] CRUD solicitudes por DNI, sección, sala, cama y cantidad.
+- [x] CRUD solicitudes por DNI, sección, sala, cama y cantidad.
 - Aceptación: Ubicación obligatoria y solicitud remota consistente.
+- Evidencia local: `npm.cmd run verify` aprobó 30 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el formulario y la etiqueta de simulación con los tres roles. La prueba REST contra el simulador en 3001 y PostgreSQL en 25432 confirmó CRUD, rechazo de ubicación incompleta y cantidades inválidas, consulta por DNI, correspondencia de identificadores y estados, persistencia tras reiniciar Express y el simulador, y recuperación de altas, cambios y bajas tras respuestas perdidas. Dos reintentos concurrentes conservaron la misma solicitud. Se comprobó el fallo de conexión con el simulador detenido.
 
 ## T013 — Auditoría
 - [ ] Registrar login, navegación, consultas y CRUD de todos los roles desde los módulos existentes.

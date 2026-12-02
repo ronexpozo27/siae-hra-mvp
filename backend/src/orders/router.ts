@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
 import { object, validDni } from '../identity/provider';
+import { inTransaction } from '../infrastructure/transaction';
 import { createSimulatorClient, recordId, SimulatorError, subjectKey } from '../services/client';
 import { destinations, isDestination, isOrderStatus, type Destination, type Order, type OrderStatus } from './types';
 
@@ -77,21 +78,6 @@ export function ordersRouter(pool: Pool, client: ReturnType<typeof createSimulat
     next(recordId.test(id) ? undefined : new OrderError(400, 'Identificador de orden inválido.'));
   });
 
-  async function transaction<T>(operation: (connection: PoolClient) => Promise<T>): Promise<T> {
-    const connection = await pool.connect();
-    try {
-      await connection.query('BEGIN');
-      const result = await operation(connection);
-      await connection.query('COMMIT');
-      return result;
-    } catch (error) {
-      await connection.query('ROLLBACK');
-      throw error;
-    } finally {
-      connection.release();
-    }
-  }
-
   async function audit(connection: PoolClient, order: string, actor: string, action: string, outcome: string) {
     await connection.query(`
       INSERT INTO siae_hra.order_events (order_id, actor_id, action, outcome) VALUES ($1, $2, $3, $4)
@@ -114,7 +100,7 @@ export function ordersRouter(pool: Pool, client: ReturnType<typeof createSimulat
   }
 
   async function settle(id: string, actor: string, expected?: Action) {
-    const failed = await transaction(async connection => {
+    const failed = await inTransaction(pool, async connection => {
       const order = await lock(connection, id);
       const action = order.pending_action;
       if (!action || order.deleted_at || (expected && action !== expected)) return false;
@@ -205,7 +191,7 @@ export function ordersRouter(pool: Pool, client: ReturnType<typeof createSimulat
     const urgency = priority(entry.priority);
     const notes = text(entry.notes ?? '', 2000, 'observaciones', true);
     const actor = userId(response.locals);
-    const registration = await transaction(async connection => {
+    const registration = await inTransaction(pool, async connection => {
       const { rows: [match] } = await connection.query<{ id: string }>(`SELECT id ${patient} FOR SHARE`, [document]);
       if (!match) throw new OrderError(404, 'Paciente no registrado.');
       const hash = createHash('sha256').update(JSON.stringify([match.id, actor, destination, detail, urgency, notes])).digest('hex');
@@ -236,7 +222,7 @@ export function ordersRouter(pool: Pool, client: ReturnType<typeof createSimulat
     const desired = 'status' in entry ? status(entry.status) : null;
     const actor = userId(response.locals);
     const id = request.params.id;
-    await transaction(async connection => {
+    await inTransaction(pool, async connection => {
       const current = await lock(connection, id);
       if (current.deleted_at) throw new OrderError(404, 'Orden no encontrada.');
       if (current.pending_action) throw new OrderError(409, 'Reintenta el cambio pendiente antes de editar.');
@@ -254,7 +240,7 @@ export function ordersRouter(pool: Pool, client: ReturnType<typeof createSimulat
   router.delete('/:id', async (request, response) => {
     const actor = userId(response.locals);
     const id = request.params.id;
-    await transaction(async connection => {
+    await inTransaction(pool, async connection => {
       const current = await lock(connection, id);
       if (current.deleted_at || current.pending_action === 'delete') return;
       if (current.pending_action) throw new OrderError(409, 'Reintenta el cambio pendiente antes de eliminar.');
@@ -268,7 +254,7 @@ export function ordersRouter(pool: Pool, client: ReturnType<typeof createSimulat
     body(request.body, [], true);
     const actor = userId(response.locals);
     const id = request.params.id;
-    await transaction(async connection => {
+    await inTransaction(pool, async connection => {
       const current = await lock(connection, id);
       if (current.deleted_at || !current.pending_action) return;
       await audit(connection, id, actor, 'retry', 'recorded');

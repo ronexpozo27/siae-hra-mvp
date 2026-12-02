@@ -54,11 +54,10 @@ async function assertNoDependencies(client: PoolClient, id: string): Promise<voi
     'SELECT 1 FROM siae_hra.orders WHERE patient_id = $1 AND deleted_at IS NULL LIMIT 1', [id],
   );
   if (activeOrders.rowCount) throw new PatientError(409, 'El paciente tiene registros vinculados.');
-  const { rows: [entry] } = await client.query<{ present: boolean }>("SELECT to_regclass('siae_hra.pharmacy_requests') IS NOT NULL AS present");
-  if (entry.present) {
-    const result = await client.query('SELECT 1 FROM siae_hra.pharmacy_requests WHERE patient_id = $1 LIMIT 1', [id]);
-    if (result.rowCount) throw new PatientError(409, 'El paciente tiene registros vinculados.');
-  }
+  const activeRequests = await client.query(
+    'SELECT 1 FROM siae_hra.pharmacy_requests WHERE patient_id = $1 AND deleted_at IS NULL LIMIT 1', [id],
+  );
+  if (activeRequests.rowCount) throw new PatientError(409, 'El paciente tiene registros vinculados.');
 }
 
 export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdentityLookup>, profiles: ReturnType<typeof createPatientProfiles>): Router {
