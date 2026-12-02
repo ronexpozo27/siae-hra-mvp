@@ -46,8 +46,12 @@ function parsePatient(input: Record<string, unknown>, dni: string) {
 }
 
 async function assertNoDependencies(client: PoolClient, id: string): Promise<void> {
+  const activePrescriptions = await client.query(
+    'SELECT 1 FROM siae_hra.prescriptions WHERE patient_id = $1 AND deleted_at IS NULL LIMIT 1', [id],
+  );
+  if (activePrescriptions.rowCount) throw new PatientError(409, 'El paciente tiene registros vinculados.');
   // Las tablas de estos módulos se incorporarán en sus respectivas tareas.
-  for (const resource of ['prescriptions', 'orders', 'pharmacy_requests']) {
+  for (const resource of ['orders', 'pharmacy_requests']) {
     const { rows: [entry] } = await client.query<{ present: boolean }>('SELECT to_regclass($1) IS NOT NULL AS present', ['siae_hra.' + resource]);
     if (!entry.present) continue;
     const result = await client.query('SELECT 1 FROM siae_hra.' + resource + ' WHERE patient_id = $1 LIMIT 1', [id]);

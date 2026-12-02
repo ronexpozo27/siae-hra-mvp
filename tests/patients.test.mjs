@@ -49,13 +49,12 @@ test('T008: pacientes, permisos, procedencia e integridad', { timeout: 15000 }, 
   const prefix = 't008-' + randomBytes(8).toString('hex');
   const password = randomBytes(16).toString('hex');
   const ids = [];
-  let dependencyTable = false;
   const server = app.listen(0, '127.0.0.1');
   context.after(async () => {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
     try {
-      if (dependencyTable) await pool.query('DROP TABLE siae_hra.prescriptions');
+      await pool.query('DELETE FROM siae_hra.prescriptions WHERE patient_id = ANY($1::uuid[])', [ids]);
       await pool.query('DELETE FROM siae_hra.patients WHERE id = ANY($1::uuid[])', [ids]);
       await pool.query('DELETE FROM siae_hra.users WHERE starts_with(username, $1)', [prefix]);
     } finally {
@@ -117,11 +116,12 @@ test('T008: pacientes, permisos, procedencia e integridad', { timeout: 15000 }, 
   assert.deepEqual(filtered.body.patients.map(row => row.id), [patient.id]);
   assert.equal((await request(base + '?q=' + dni, 'GET', sessions[2])).status, 400);
 
-  await pool.query('CREATE TABLE siae_hra.prescriptions (patient_id uuid REFERENCES siae_hra.patients(id))');
-  dependencyTable = true;
-  await pool.query('INSERT INTO siae_hra.prescriptions (patient_id) VALUES ($1)', [patient.id]);
+  const linked = await request('/api/v1/prescriptions', 'POST', sessions[0], {
+    dni, prescriber: 'Prescriptor ficticio', medication: 'Demostración', instructions: 'Indicaciones ficticias',
+  });
+  assert.equal(linked.status, 201);
   assert.equal((await request(path, 'DELETE', sessions[0])).status, 409);
-  await pool.query('DELETE FROM siae_hra.prescriptions WHERE patient_id = $1', [patient.id]);
+  assert.equal((await request('/api/v1/prescriptions/' + linked.body.prescription.id, 'DELETE', sessions[0])).status, 204);
   assert.equal((await request(path, 'DELETE', sessions[0])).status, 204);
   assert.equal((await request(path, 'GET', sessions[1])).status, 404);
   assert.equal((await request(base, 'POST', sessions[1], input)).status, 409);

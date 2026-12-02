@@ -131,7 +131,11 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         }))`,
       );
       assert.deepEqual(statuses, apiPaths.map(([path, endpoint]) => scenario.denied.includes(path) ? 403
-        : ['/users', '/patients', '/services/lab/records', '/services/img/consultations'].includes(endpoint) ? 200 : 404));
+        : ['/users', '/patients', '/prescriptions', '/services/lab/records', '/services/img/consultations'].includes(endpoint) ? 200 : 404));
+      await navigate('/recetas');
+      await waitFor(() => ui.evaluate(
+        'Boolean(document.querySelector("#rx-dni")) && document.querySelector(".prescriptions-panel").textContent.includes("RECETAS SIMULADAS")',
+      ), 'formulario de recetas simuladas');
       if (scenario.role === 'ADMIN_TI') {
         for (const path of ['/historial-clinico', '/laboratorio', '/imagenes', '/seguros']) {
           await navigate(path);

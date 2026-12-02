@@ -9,6 +9,7 @@ import { SessionService } from './session.service';
 import { UsersComponent } from './users';
 import { PatientsComponent } from './patients';
 import { ExternalServicesComponent } from './external-services';
+import { PrescriptionsComponent } from './prescriptions';
 import { services } from '../../backend/src/services/types';
 
 const routes: Routes = [
@@ -23,6 +24,7 @@ const routes: Routes = [
         component: module.id === 'home' ? DashboardHome
           : module.id === 'users' ? UsersComponent
           : module.id === 'patients' ? PatientsComponent
+          : module.id === 'prescriptions' ? PrescriptionsComponent
           : services.some(service => service === module.id) ? ExternalServicesComponent : ModuleView,
         canActivate: [requireModule(module.id)],
         data: { module: module.id },
