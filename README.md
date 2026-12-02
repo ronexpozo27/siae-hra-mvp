@@ -71,3 +71,51 @@ que Chrome renderice el frontend Angular servido por Express.
 Tras el primer resultado exitoso en GitHub, la protección de `main` debe
 exigir un pull request y el check `SIAE-HRA CI` antes de permitir el merge.
 Esta regla se configura en el repositorio de GitHub.
+
+## Autenticación de T004
+
+Genera 32 bytes aleatorios en hexadecimal y configura `SESSION_SECRET` con ese
+valor en el `.env` local. Puedes generar el valor con
+`node -p "require('node:crypto').randomBytes(32).toString('hex')"` en tu terminal
+privada. Conserva el mismo secreto entre reinicios. En producción,
+`APP_ORIGIN` debe contener el origen HTTPS exacto de la aplicación, sin barra
+final. Durante el desarrollo se admite HTTP en la interfaz de loopback.
+
+Con PostgreSQL activo y el backend compilado, aplica las migraciones y crea la
+primera cuenta administrativa desde una terminal de confianza:
+
+```powershell
+npm.cmd run db:migrate
+$env:BOOTSTRAP_ADMIN_USERNAME = Read-Host 'Usuario administrativo'
+$env:BOOTSTRAP_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new(
+    '', (Read-Host 'Contraseña de al menos 12 caracteres' -AsSecureString)
+).Password
+try {
+    npm.cmd run auth:bootstrap-admin
+} finally {
+    Remove-Item Env:BOOTSTRAP_ADMIN_USERNAME, Env:BOOTSTRAP_ADMIN_PASSWORD
+}
+npm.cmd start
+```
+
+El comando permite crear un solo administrador inicial, guarda su contraseña
+con Argon2id y rechaza la repetición sin actualizar la cuenta existente.
+PostgreSQL admite los roles `ADMIN_TI`, `MEDICO` y `ENFERMERIA`.
+
+| Método y ruta | Comportamiento |
+| --- | --- |
+| `POST /api/v1/auth/login` | Recibe `{username,password}` y establece una cookie de sesión si las credenciales son válidas. |
+| `GET /api/v1/auth/me` | Devuelve `{user:{id,username,role}}` para una sesión activa o HTTP 401. |
+| `POST /api/v1/auth/logout` | Recibe `{}`, revoca la sesión y borra la cookie. Devuelve HTTP 204. |
+| `POST /api/v1/auth/recovery` | Recibe `{username}` y confirma la simulación con HTTP 202. No envía correo ni cambia la contraseña. |
+
+Los POST requieren JSON y el encabezado `Origin` del mismo origen de la
+aplicación. Angular envía las peticiones al monolito y el navegador gestiona la
+cookie `HttpOnly`, `SameSite=Strict` y `Secure` bajo HTTPS. Las sesiones duran
+ocho horas de forma predeterminada. `SESSION_TTL_SECONDS` permite acortar la
+duración. PostgreSQL guarda únicamente el HMAC del token, su vencimiento y
+estado de revocación. Redis aplica el límite de intentos y cachea revocaciones.
+PostgreSQL sigue siendo la fuente de verdad tras reiniciar Express o Redis.
+
+`npm.cmd run verify` ejecuta también las pruebas de autenticación con cuentas
+ficticias temporales.

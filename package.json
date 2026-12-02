@@ -13,7 +13,8 @@
     "db:migrate": "node --env-file-if-exists=.env dist/backend/migrate.js",
     "lint": "eslint backend/src frontend/src tests eslint.config.mjs",
     "typecheck": "ngc --noEmit -p frontend/tsconfig.json && tsc --noEmit -p backend/tsconfig.json",
-    "test": "node --env-file-if-exists=.env --test tests/smoke.test.mjs",
+    "auth:bootstrap-admin": "node --env-file-if-exists=.env dist/backend/auth/bootstrap.js",
+    "test": "node --env-file-if-exists=.env --test tests/*.test.mjs",
     "verify": "npm run lint && npm run typecheck && npm run build && npm run db:migrate && npm test"
   },
   "dependencies": {

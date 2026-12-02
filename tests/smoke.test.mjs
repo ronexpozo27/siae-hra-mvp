@@ -59,6 +59,10 @@ test('Express sirve Angular y comprueba PostgreSQL y Redis', async (context) => 
       baseUrl,
     ], { timeout: 25_000, windowsHide: true });
 
-    assert.match(stdout, /<app-root[^>]*>[\s\S]*?<h1>SIAE-HRA<\/h1>[\s\S]*?<\/app-root>/);
+    assert.match(stdout, /<app-root[^>]*>[\s\S]*?<h1>.*SIAE-HRA<\/h1>[\s\S]*?<\/app-root>/);
+    assert.match(stdout, /<h2>Inicio de sesión<\/h2>/);
+    assert.match(stdout, /id="user"[^>]*autocomplete="username"/);
+    assert.match(stdout, /id="password"[^>]*autocomplete="current-password"[^>]*type="password"/);
+    assert.match(stdout, /¿Olvidó su contraseña\?/);
   });
 });

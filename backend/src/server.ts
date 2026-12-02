@@ -1,6 +1,7 @@
 import express from 'express';
 import { resolve } from 'node:path';
 import { checkRedis, createDatabasePool } from './infrastructure';
+import { authRouter } from './auth/router';
 
 const frontendPath = resolve(__dirname, '../frontend/browser');
 
@@ -29,6 +30,7 @@ export function createApp() {
     });
   });
 
+  app.use('/api/v1/auth', authRouter(database));
   app.use(express.static(frontendPath));
 
   return { app, closeDatabase: () => database.end() };
