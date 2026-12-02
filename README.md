@@ -161,3 +161,30 @@ Las escrituras verifican el origen. Las contraseñas iniciales o nuevas requiere
 al menos 12 caracteres y quedan almacenadas con Argon2id. Las respuestas
 devuelven `id`, `username`, `displayName`, `role` y `active`. Los cambios
 de rol, contraseña o desactivación revocan las sesiones existentes.
+
+## Consulta de identidad de T007
+
+`POST /api/v1/identity/lookup` requiere una sesión con acceso a Pacientes,
+origen de confianza y JSON `{"dni":"00000001"}`. El ejemplo usa un identificador
+ficticio. Una respuesta exitosa contiene `identity` con `dni`, `names`,
+`surnames`, `birthDate` (AAAA-MM-DD) y `sex` (M o F), además de `provider` y
+`simulated`. La respuesta usa `Cache-Control: no-store`.
+
+- A es Verifik, [Perú ID Completo](https://docs.verifik.co/verifik-es/identidad/peru-id-completo/).
+  B es mblapirest, [DNI Plus](https://mblapirest.com/doc/dni), con fecha de
+  nacimiento y sexo habilitados. La documentación de B describe datos
+  referenciales y campos sujetos a habilitación.
+- B solo se invoca después de un fallo recuperable de A o una respuesta inválida
+  o incompleta. Una coincidencia definitiva de inexistencia en A devuelve
+  HTTP 404. Un DNI inválido devuelve 400. Un resultado incompleto devuelve 502
+  si no hay un respaldo completo, y la indisponibilidad devuelve 503.
+- El modo real queda deshabilitado. Para la verificación privada se requieren
+  autorización institucional para ambos servicios, datos de prueba autorizados
+  y un token por producto. Inyecta los tokens en el entorno privado, junto con
+  las URLs de `.env.example`. Habilita `IDENTITY_MODE=real` e
+  `IDENTITY_REAL_AUTHORIZED=true` únicamente con esa autorización. Cada
+  proveedor tiene un timeout configurable de 4000 ms por defecto.
+- El backend registra proveedor, activación del respaldo y resultado, y
+  descarta la respuesta original de cada proveedor. Los stubs locales prueban
+  los adaptadores sin llamadas externas. La verificación real individual
+  permanece pendiente.

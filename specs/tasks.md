@@ -37,6 +37,8 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 ## T007 — Dos APIs reales de identidad
 - [ ] Adaptadores A principal y B respaldo secuencial; contratos, timeout y manejo de fallos; stubs para CI.
 - Aceptación: A exitosa no invoca B; fallo recuperable de A activa B una vez; fallo doble controlado; DNI inválido no consulta; ambos proveedores reales verificados individualmente con autorización y campos completos.
+- Evidencia local: `npm run verify` pasó con 24 pruebas. Los stubs validaron los adaptadores de Verifik A y mblapirest B, éxito de A, respaldo secuencial, timeout, red, 429 y 5xx, inexistencia definitiva, entradas inválidas y respuestas incompletas sin combinar campos. El endpoint exige sesión y verifica origen.
+- Cierre provisional aprobado: implementación técnica y 24 pruebas locales aprobadas. El modo real permanece deshabilitado. Antes de la aceptación final del MVP se requieren autorización institucional, tokens con todos los campos habilitados y verificación privada individual de ambos proveedores con datos autorizados.
 
 ## T008 — Pacientes
 - [ ] CRUD, autocompletado, seguro y HC automáticos, gravedad; condición solo editable en edición.
