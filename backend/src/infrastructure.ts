@@ -18,7 +18,7 @@ export function createDatabasePool(): Pool {
   });
 }
 
-export async function checkRedis(): Promise<boolean> {
+export async function withRedis<T>(operation: (client: ReturnType<typeof createClient>) => Promise<T>): Promise<T> {
   const client = createClient({
     url: process.env.REDIS_URL || `redis://127.0.0.1:${process.env.REDIS_PORT ?? 16379}`,
     socket: { connectTimeout: 2000, socketTimeout: 2000, reconnectStrategy: false },
@@ -30,8 +30,12 @@ export async function checkRedis(): Promise<boolean> {
 
   try {
     await client.connect();
-    return (await client.ping()) === 'PONG';
+    return await operation(client);
   } finally {
     if (client.isOpen) client.destroy();
   }
+}
+
+export function checkRedis(): Promise<boolean> {
+  return withRedis(async client => (await client.ping()) === 'PONG');
 }

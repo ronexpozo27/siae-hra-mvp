@@ -1,3 +1,7 @@
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   background: #f1f5f9;
@@ -6,6 +10,11 @@ body {
 }
 
 header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
   padding: 18px 24px;
   background: #103952;
   color: white;
@@ -21,22 +30,103 @@ header p {
   color: #c1e1ec;
 }
 
-main {
-  max-width: 400px;
-  margin: 35px auto;
+.auth-card {
+  width: min(460px, calc(100% - 30px));
+  margin: 35px auto 0;
   padding: 30px;
   border-radius: 14px;
-  border-top: 4px solid #087e8b;
   background: white;
   box-shadow: 0 5px 24px #10395215;
 }
 
 h2 {
+  margin: 0 0 12px;
+}
+
+p {
+  line-height: 1.5;
+}
+
+label {
+  display: block;
+  margin: 12px 0 5px;
+  font-weight: 600;
+}
+
+input, button {
+  font: inherit;
+}
+
+input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: white;
+  color: #163449;
+}
+
+.show-password {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}
+
+.show-password input {
   margin: 0;
+  accent-color: #087e8b;
+}
+
+button {
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #087e8b;
+  color: white;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: #e2e8f0;
+  color: #163449;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(.93);
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+:focus-visible {
+  outline: 2px solid #087e8b;
+  outline-offset: 2px;
+}
+
+.feedback {
+  margin: 12px 0 0;
+}
+
+.error {
+  color: #b91c1c;
+}
+
+footer {
+  padding: 16px;
+  color: #64748b;
+  font-size: 12px;
+  text-align: center;
 }
 
 @media (max-width: 720px) {
-  main {
-    margin: 15px;
+  .auth-card {
+    margin-top: 15px;
+    padding: 24px;
   }
 }

@@ -20,8 +20,9 @@ Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y 
 - Protección de `main` confirmada en la revisión: se exige un pull request, el check `SIAE-HRA CI` exitoso y que la rama esté actualizada antes del merge. Las reglas no admiten omisiones.
 
 ## T004 — Autenticación
-- [ ] Login/logout, sesiones, hash de claves y recuperación simulada.
+- [x] Login/logout, sesiones, hash de claves y recuperación simulada.
 - Aceptación: Login válido e inválido; logout revoca sesión.
+- Evidencia local: `npm run verify` completó lint, tipos, compilación, migraciones y 10 pruebas. Los tres roles iniciaron sesión con contraseñas Argon2id. Se verificaron el rechazo genérico de credenciales incorrectas, expiración, continuidad tras reiniciar Express, revocación por logout, CSRF, cookies, límite de intentos en Redis y recuperación simulada. Se repitieron las migraciones y se comprobó el alta inicial y el rechazo de una segunda inicialización en una base desechable. Chrome renderizó el formulario Angular.
 
 ## T005 — Dashboard y roles
 - [ ] Replicar demo; guards y middleware RBAC.
