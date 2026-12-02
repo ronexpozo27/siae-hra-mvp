@@ -25,8 +25,9 @@ Ejecutar una tarea por vez. No avanzar sin autorización; registrar evidencia y 
 - Evidencia local: `npm run verify` completó lint, tipos, compilación, migraciones y 10 pruebas. Los tres roles iniciaron sesión con contraseñas Argon2id. Se verificaron el rechazo genérico de credenciales incorrectas, expiración, continuidad tras reiniciar Express, revocación por logout, CSRF, cookies, límite de intentos en Redis y recuperación simulada. Se repitieron las migraciones y se comprobó el alta inicial y el rechazo de una segunda inicialización en una base desechable. Chrome renderizó el formulario Angular.
 
 ## T005 — Dashboard y roles
-- [ ] Replicar demo; guards y middleware RBAC.
+- [x] Replicar demo; guards y middleware RBAC.
 - Aceptación: Los tres roles ven solo módulos permitidos; API devuelve 403.
+- Evidencia local: `npm run verify` pasó con 14 pruebas. Chrome validó los menús y tarjetas de los tres roles, el bloqueo de rutas directas, la recarga con sesión, el cierre de sesión y el diseño móvil. Express devolvió HTTP 401 sin sesión y 403 a los roles sin permiso. Se capturaron los tres dashboards con usuarios ficticios y el prototipo conservó su SHA-256.
 
 ## T006 — Usuarios
 - [ ] CRUD y protección último administrador.

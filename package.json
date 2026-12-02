@@ -14,13 +14,14 @@
     "lint": "eslint backend/src frontend/src tests eslint.config.mjs",
     "typecheck": "ngc --noEmit -p frontend/tsconfig.json && tsc --noEmit -p backend/tsconfig.json",
     "auth:bootstrap-admin": "node --env-file-if-exists=.env dist/backend/auth/bootstrap.js",
-    "test": "node --env-file-if-exists=.env --test tests/*.test.mjs",
+    "test": "node --env-file-if-exists=.env --test --test-concurrency=1 tests/*.test.mjs",
     "verify": "npm run lint && npm run typecheck && npm run build && npm run db:migrate && npm test"
   },
   "dependencies": {
     "@angular/common": "^22.0.0",
     "@angular/core": "^22.0.0",
     "@angular/platform-browser": "^22.0.0",
+    "@angular/router": "^22.3.2",
     "express": "^5.0.0",
     "pg": "^8.23.1",
     "redis": "^5.12.4",

@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { resolve } from 'node:path';
+import { test } from 'node:test';
+import { createApp } from '../dist/backend/server.js';
+import { createDatabasePool } from '../dist/backend/infrastructure.js';
+import { hashPassword } from '../dist/backend/auth/passwords.js';
+import { startChrome, waitFor } from './chrome.mjs';
+
+const pages = [
+  ['/inicio', 'Inicio'], ['/usuarios', 'Usuarios'], ['/pacientes', 'Pacientes'],
+  ['/historial-clinico', 'Historial clínico'], ['/laboratorio', 'Laboratorio'],
+  ['/imagenes', 'Imágenes'], ['/seguros', 'Seguros'], ['/recetas', 'Recetas'],
+  ['/ordenes', 'Órdenes'], ['/farmacia', 'Farmacia'], ['/auditoria', 'Auditoría'],
+];
+const apiPaths = [
+  ['/usuarios', '/users'], ['/pacientes', '/patients'], ['/pacientes', '/identity/lookup'],
+  ['/historial-clinico', '/services/hc/query'], ['/laboratorio', '/services/lab/records'],
+  ['/imagenes', '/services/img/consultations'], ['/seguros', '/services/insurance/query'],
+  ['/recetas', '/prescriptions'], ['/ordenes', '/orders/registro-ficticio'],
+  ['/farmacia', '/pharmacy-requests'], ['/farmacia', '/services/pharmacy/query'], ['/auditoria', '/audit'],
+];
+const scenarios = [
+  { role: 'ADMIN_TI', label: 'Administrador TI', username: 'prueba-admin', denied: [] },
+  { role: 'MEDICO', label: 'Médico', username: 'prueba-medico', denied: ['/usuarios', '/auditoria'] },
+  { role: 'ENFERMERIA', label: 'Enfermería', username: 'prueba-enfermeria', denied: ['/usuarios', '/ordenes', '/auditoria'] },
+];
+
+test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000 }, async context => {
+  process.env.SESSION_SECRET = randomBytes(32).toString('hex');
+  delete process.env.APP_ORIGIN;
+  delete process.env.SESSION_TTL_SECONDS;
+  const pool = createDatabasePool();
+  const identities = [];
+  const password = randomBytes(24).toString('hex');
+  const { app, closeDatabase } = createApp();
+  const server = app.listen(0, '127.0.0.1');
+  let chrome;
+  context.after(async () => {
+    try {
+      await chrome?.close();
+    } finally {
+      try {
+        await new Promise((resolveClose, reject) => {
+          server.close(error => error ? reject(error) : resolveClose());
+          server.closeAllConnections();
+        });
+        await closeDatabase();
+      } finally {
+        try {
+          await pool.query('DELETE FROM siae_hra.users WHERE id = ANY($1::uuid[])', [identities.map(user => user.id)]);
+        } finally {
+          await pool.end();
+        }
+      }
+    }
+  });
+
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const api = apiPaths.map(([, path]) => '/api/v1' + path);
+  const absent = await Promise.all(api.map(path => fetch(base + path, { signal: AbortSignal.timeout(4000) })));
+  for (const response of absent) {
+    assert.equal(response.status, 401);
+    await response.json();
+  }
+
+  // Las capturas usan nombres de prueba fijos; las pruebas ordinarias usan un sufijo único.
+  const screenshots = process.env.T005_SCREENSHOT_DIR;
+  const suffix = screenshots ? '' : '-' + randomBytes(8).toString('hex');
+  if (screenshots) await mkdir(resolve(screenshots), { recursive: true });
+  const passwordHash = await hashPassword(password);
+  for (const scenario of scenarios) {
+    const { rows: [user] } = await pool.query(`
+      INSERT INTO siae_hra.users (username, role, password_hash) VALUES ($1, $2, $3)
+      RETURNING id, username
+    `, [scenario.username + suffix, scenario.role, passwordHash]);
+    identities.push(user);
+  }
+
+  chrome = await startChrome();
+  const ui = chrome;
+  async function navigate(path) {
+    await ui.send('Page.navigate', { url: base + path });
+  }
+  const loginReady = () => waitFor(() => ui.evaluate(
+    'location.pathname === "/login" && Boolean(document.querySelector("#password"))',
+  ), 'formulario de inicio de sesión');
+  const homeReady = () => waitFor(() => ui.evaluate(
+    'location.pathname === "/inicio" && Boolean(document.querySelector(".cards .module-card"))',
+  ), 'dashboard de inicio');
+
+  await navigate('/usuarios');
+  await loginReady();
+  for (const [index, scenario] of scenarios.entries()) {
+    await context.test(scenario.role + ': menú, tarjetas, rutas directas, API y sesión', async () => {
+      const username = identities[index].username;
+      await ui.evaluate(`
+        (() => {
+          document.querySelector('#user').value = ${JSON.stringify(username)};
+          document.querySelector('#password').value = ${JSON.stringify(password)};
+          document.querySelector('.auth-card form').requestSubmit();
+        })()
+      `);
+      await homeReady();
+      const allowed = pages.filter(([path]) => !scenario.denied.includes(path));
+      const navigation = await ui.evaluate(
+        'Array.from(document.querySelectorAll(".sidebar a"), a => [a.getAttribute("href"), a.textContent.trim()])',
+      );
+      assert.deepEqual(navigation, allowed);
+      assert.deepEqual(await ui.evaluate(
+        'Array.from(document.querySelectorAll(".module-card"), a => [a.getAttribute("href"), a.querySelector("strong").textContent.trim()])',
+      ), allowed.slice(1));
+      assert.equal(await ui.evaluate('document.querySelector(".identity").textContent.trim()'), username + ' · ' + scenario.label);
+
+      if (screenshots) {
+        const { data } = await ui.send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(resolve(screenshots, scenario.role + '.png'), Buffer.from(data, 'base64'));
+      }
+
+      const statuses = await ui.evaluate(
+        `Promise.all(${JSON.stringify(api)}.map(async path => {
+          const response = await fetch(path);
+          await response.json();
+          return response.status;
+        }))`,
+      );
+      assert.deepEqual(statuses, apiPaths.map(([path]) => scenario.denied.includes(path) ? 403 : 404));
+      if (scenario.denied.includes('/ordenes')) {
+        assert.equal(await ui.evaluate(`
+          fetch('/api/v1/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+            .then(response => response.status)
+        `), 403);
+      }
+
+      for (const path of scenario.denied) {
+        await navigate(path);
+        await waitFor(() => ui.evaluate(
+          'location.pathname === "/acceso-denegado" && document.querySelector(".dashboard-content h1")?.textContent === "Acceso denegado"',
+        ), 'guard de ' + path);
+      }
+
+      await navigate('/inicio');
+      await homeReady();
+      await ui.evaluate('document.querySelector(\'.module-card[href="/pacientes"]\').click()');
+      const patientsReady = () => waitFor(() => ui.evaluate(
+        'location.pathname === "/pacientes" && document.querySelector(".dashboard-content h1")?.textContent === "Pacientes"',
+      ), 'vista provisional de Pacientes');
+      await patientsReady();
+      await ui.send('Page.reload');
+      await patientsReady();
+      assert.equal(await ui.evaluate('document.querySelector(".identity").textContent.trim()'), username + ' · ' + scenario.label);
+
+      if (scenario.role === 'ADMIN_TI') {
+        await ui.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+        assert.ok(await ui.evaluate(
+          'document.documentElement.scrollWidth === innerWidth && document.querySelector(".sidebar nav").scrollWidth > innerWidth',
+        ));
+        await ui.send('Emulation.clearDeviceMetricsOverride');
+      }
+
+      await ui.evaluate('document.querySelector(".sidebar button").click()');
+      await loginReady();
+      await navigate('/pacientes');
+      await loginReady();
+    });
+  }
+});
