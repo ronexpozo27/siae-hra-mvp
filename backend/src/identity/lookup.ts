@@ -40,6 +40,12 @@ function config(provider: 'A' | 'B', expected: string): Config | undefined {
 }
 
 export function configuredIdentityLookup() {
+  if (process.env.IDENTITY_MODE === 'stub' && process.env.NODE_ENV !== 'production') {
+    const fixture: Provider = async dni => dni === '00000001' || dni === '00000002'
+      ? { kind: 'found', identity: { dni, names: 'Persona Ficticia', surnames: 'Ejemplo de desarrollo', birthDate: '1990-01-01', sex: 'F' } }
+      : { kind: 'not-found' };
+    return createIdentityLookup(fixture, fixture, true);
+  }
   if (process.env.IDENTITY_MODE === 'real' && process.env.IDENTITY_REAL_AUTHORIZED === 'true') {
     const a = config('A', 'https://api.verifik.co/v3/pe/cedula/extra');
     const b = config('B', 'https://mblapirest.com/api/v1/dni/plus');

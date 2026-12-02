@@ -30,12 +30,15 @@ const scenarios = [
 
 test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000 }, async context => {
   process.env.SESSION_SECRET = randomBytes(32).toString('hex');
+  process.env.IDENTITY_MODE = 'stub';
   delete process.env.APP_ORIGIN;
   delete process.env.SESSION_TTL_SECONDS;
   const pool = createDatabasePool();
   const identities = [];
   const password = randomBytes(24).toString('hex');
-  const { app, closeDatabase } = createApp();
+  const { app, closeDatabase } = createApp(undefined, async () => ({
+    insurance: { status: 'absent' }, hc: { status: 'error' },
+  }));
   const server = app.listen(0, '127.0.0.1');
   let chrome;
   context.after(async () => {
@@ -127,7 +130,8 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           return response.status;
         }))`,
       );
-      assert.deepEqual(statuses, apiPaths.map(([path]) => scenario.denied.includes(path) ? 403 : path === '/usuarios' ? 200 : 404));
+      assert.deepEqual(statuses, apiPaths.map(([path, endpoint]) => scenario.denied.includes(path) ? 403
+        : ['/users', '/patients'].includes(endpoint) ? 200 : 404));
       if (scenario.role === 'ADMIN_TI') {
         await navigate('/usuarios');
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#users-password"))'), 'formulario de usuarios');
@@ -167,13 +171,29 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       await ui.evaluate('document.querySelector(\'.module-card[href="/pacientes"]\').click()');
       const patientsReady = () => waitFor(() => ui.evaluate(
         'location.pathname === "/pacientes" && document.querySelector(".dashboard-content h1")?.textContent === "Pacientes"',
-      ), 'vista provisional de Pacientes');
+      ), 'vista de Pacientes');
       await patientsReady();
       await ui.send('Page.reload');
       await patientsReady();
       assert.equal(await ui.evaluate('document.querySelector(".identity").textContent.trim()'), username + ' · ' + scenario.label);
 
       if (scenario.role === 'ADMIN_TI') {
+        await ui.evaluate(`
+          Array.from(document.querySelectorAll('.patients-panel button'))
+            .find(button => button.textContent.includes('Registrar paciente')).click()
+        `);
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#patient-dni"))'), 'formulario de pacientes');
+        assert.equal(await ui.evaluate('Boolean(document.querySelector("#patient-condition"))'), false);
+        await ui.evaluate(`
+          (() => {
+            const dni = document.querySelector('#patient-dni');
+            dni.value = '00000001';
+            dni.dispatchEvent(new Event('input', { bubbles: true }));
+          })()
+        `);
+        await waitFor(() => ui.evaluate(
+          'Boolean(document.querySelector("#patient-names")?.value && document.querySelector("#patient-sex")?.value) && document.querySelector(".patients-panel").textContent.includes("Identidad sin verificar")',
+        ), 'autocompletado identificado como ficticio');
         await ui.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
         assert.ok(await ui.evaluate(
           'document.documentElement.scrollWidth === innerWidth && document.querySelector(".sidebar nav").scrollWidth > innerWidth',

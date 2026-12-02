@@ -41,8 +41,9 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Cierre provisional aprobado: implementación técnica y 24 pruebas locales aprobadas. El modo real permanece deshabilitado. Antes de la aceptación final del MVP se requieren autorización institucional, tokens con todos los campos habilitados y verificación privada individual de ambos proveedores con datos autorizados.
 
 ## T008 — Pacientes
-- [ ] CRUD, autocompletado, seguro y HC automáticos, gravedad; condición solo editable en edición.
+- [x] CRUD, autocompletado, seguro y HC automáticos, gravedad; condición solo editable en edición.
 - Aceptación: DNI único, HC visible si disponible y condición inicial Internado.
+- Evidencia local: `npm.cmd run verify` pasó con 26 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el autocompletado identificado como ficticio y la ausencia de Condición en el alta. La API verificó acceso de los tres roles, búsqueda y filtros, rechazo de DNI duplicado, condición inicial Internado, edición a En alta, acceso al HC y baja protegida por dependencias. Una prueba HTTP contra el simulador local confirmó que seguro e HC conservan el resultado por identificador opaco. Las pruebas también distinguieron la ausencia de datos de los fallos de conexión.
 
 ## T009 — Consultas externas
 - [ ] HC, laboratorio, imágenes, seguros; últimos 10 y CRUD simulado.

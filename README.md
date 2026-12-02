@@ -188,3 +188,27 @@ ficticio. Una respuesta exitosa contiene `identity` con `dni`, `names`,
   descarta la respuesta original de cada proveedor. Los stubs locales prueban
   los adaptadores sin llamadas externas. La verificación real individual
   permanece pendiente.
+
+## Gestión de pacientes de T008
+
+`/pacientes` está disponible para ADMIN_TI, MEDICO y ENFERMERIA. El DNI
+es único y se conserva al dar de baja un registro. El alta inicia en
+**Internado**. La condición solo se modifica desde **Editar**.
+
+| Método y ruta | Operación |
+| --- | --- |
+| `GET /api/v1/patients` | Lista la primera página de pacientes. |
+| `POST /api/v1/patients/search` | Busca por nombre o DNI con `q`. Admite `severity`, `condition` y `page`. |
+| `POST /api/v1/patients/preview` | Consulta identidad, seguro e historial con un cuerpo `{"dni":"00000001"}`. |
+| `POST /api/v1/patients` | Registra `dni`, `names`, `surnames`, `birthDate`, `sex`, `severity` y `phone` opcional. |
+| `GET /api/v1/patients/{id}` | Consulta el detalle e historial simulado cuando está disponible. |
+| `PATCH /api/v1/patients/{id}` | Edita los campos de registro salvo el DNI y permite actualizar `condition`. |
+| `DELETE /api/v1/patients/{id}` | Da de baja el registro. Devuelve 409 si tiene dependencias. |
+
+Para autocompletar en desarrollo, usa `IDENTITY_MODE=stub` y los DNI
+ficticios `00000001` o `00000002`. El stub queda identificado como
+simulado y la identidad permanece sin verificar. Para consultar el
+simulador, configura `MOCK_BASE_URL`, el `MOCK_INTERNAL_TOKEN` compartido
+y un `MOCK_HMAC_SECRET` estable de al menos 32 bytes. El simulador recibe
+un identificador derivado del DNI. **No disponible** indica ausencia de
+datos. Los fallos de conexión o respuesta se muestran por separado.

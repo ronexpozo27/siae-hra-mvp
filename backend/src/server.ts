@@ -8,10 +8,12 @@ import { modules } from './access/modules';
 import { usersRouter } from './users/router';
 import { configuredIdentityLookup } from './identity/lookup';
 import { identityRouter } from './identity/router';
+import { patientsRouter } from './patients/router';
+import { createPatientProfiles } from './patients/profiles';
 
 const frontendPath = resolve(__dirname, '../frontend/browser');
 
-export function createApp(lookup = configuredIdentityLookup()) {
+export function createApp(lookup = configuredIdentityLookup(), profiles = createPatientProfiles()) {
   const app = express();
   const database = createDatabasePool();
   const sessions = createSessions(database);
@@ -43,6 +45,7 @@ export function createApp(lookup = configuredIdentityLookup()) {
   }
   app.use('/api/v1/users', usersRouter(database, sessions));
   app.use('/api/v1/identity', identityRouter(lookup));
+  app.use('/api/v1/patients', patientsRouter(database, lookup, profiles));
   app.use('/api/v1', (_request, response) => response.status(404).json({ error: 'Ruta no implementada.' }));
   app.use(express.static(frontendPath));
   app.get(['/login', '/acceso-denegado', ...modules.map(module => '/' + module.path)], (_request, response) => {
