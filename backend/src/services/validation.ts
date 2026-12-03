@@ -32,7 +32,7 @@ function validClinicalSummary(input: unknown, listed: number): boolean {
 }
 
 const labGroups = new Map([
-  ['Hemograma', 4], ['Bioquímica', 3], ['Perfil lipídico', 4], ['Coagulación', 2], ['Examen de orina', 5],
+  ['Hematología', 4], ['Bioquímica', 3], ['Perfil lipídico', 4], ['Coagulación', 2], ['Examen de orina', 5],
 ]);
 
 function validLabPanel(value: unknown): boolean {
@@ -43,9 +43,10 @@ function validLabPanel(value: unknown): boolean {
   const seen = new Set<string>();
   for (const item of panel.groups) {
     const group = object(item);
-    if (!group || Object.keys(group).length !== 2 || typeof group.name !== 'string'
-      || seen.has(group.name) || !Array.isArray(group.rows) || group.rows.length !== labGroups.get(group.name)) return false;
-    seen.add(group.name);
+    if (!group || Object.keys(group).length !== 2 || typeof group.name !== 'string') return false;
+    const name = group.name === 'Hemograma' ? 'Hematología' : group.name;
+    if (seen.has(name) || !Array.isArray(group.rows) || group.rows.length !== labGroups.get(name)) return false;
+    seen.add(name);
     for (const measure of group.rows) {
       const row = object(measure);
       if (!row || Object.keys(row).length !== 3 || !text(row.exam) || !text(row.result)

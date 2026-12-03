@@ -8,9 +8,10 @@ import type { LabPanel } from '../../backend/src/services/types';
     <h2>{{ result.code }}</h2>
     <p>Fecha del examen <time [attr.datetime]="result.date">{{ result.date }}</time></p>
     @for (group of result.groups; track group.name) {
-      <h3>{{ group.name }}</h3>
+      @let name = group.name === 'Hemograma' ? 'Hematología' : group.name;
+      <h3>{{ name }}</h3>
       <div class="users-table">
-        <table [attr.aria-label]="group.name">
+        <table [attr.aria-label]="name">
           <thead><tr><th scope="col">Examen</th><th scope="col">Resultado</th><th scope="col">Unidad</th></tr></thead>
           <tbody>
             @for (row of group.rows; track row.exam) {

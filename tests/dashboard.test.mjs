@@ -44,8 +44,18 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       background: 'Antecedente ficticio de fractura antigua' },
   };
   const labPanel = { code: 'LAB-SIM-011', date: '2025-05-12', groups: [
-    { name: 'Hemograma', rows: [{ exam: 'Hemoglobina', result: '13.1', unit: 'g/dL' }] },
-    { name: 'Examen de orina', rows: [{ exam: 'Color', result: 'Ámbar', unit: '' }] },
+    { name: 'Hemograma', rows: [
+      { exam: 'Hemoglobina', result: '13.1', unit: 'g/dL' }, { exam: 'Hematocrito', result: '40', unit: '%' },
+      { exam: 'Leucocitos', result: '7000', unit: 'células/µL' }, { exam: 'Plaquetas', result: '250000', unit: 'células/µL' },
+    ] },
+    { name: 'Bioquímica', rows: ['Glucosa', 'Urea', 'Creatinina'].map(exam => ({ exam, result: '12', unit: 'mg/dL' })) },
+    { name: 'Perfil lipídico', rows: ['Colesterol total', 'HDL', 'LDL', 'Triglicéridos'].map(exam => ({ exam, result: '85', unit: 'mg/dL' })) },
+    { name: 'Coagulación', rows: [{ exam: 'Tiempo de protrombina', result: '12', unit: 's' }, { exam: 'INR', result: '1', unit: 'adimensional' }] },
+    { name: 'Examen de orina', rows: [
+      { exam: 'Color', result: 'Ámbar', unit: '' }, { exam: 'Aspecto', result: 'Transparente', unit: '' },
+      { exam: 'pH', result: '6', unit: 'adimensional' }, { exam: 'Proteínas', result: 'Negativo', unit: '' },
+      { exam: 'Glucosa', result: 'Negativo', unit: '' },
+    ] },
   ] };
   const { app, closeDatabase } = createApp(undefined, async dni => {
     profileCalls.push(dni);
@@ -306,11 +316,12 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = "00000011"; field.form.requestSubmit(); })()');
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-lab-results"))'), 'panel sintético de Laboratorio');
         const panel = await ui.evaluate('document.querySelector("app-lab-results").textContent');
-        for (const label of ['LAB-SIM-011', '2025-05-12', 'Hemograma', 'Hemoglobina', 'g/dL', 'Examen de orina']) {
+        for (const label of ['LAB-SIM-011', '2025-05-12', 'Hematología', 'Hemoglobina', 'g/dL', 'Bioquímica', 'Perfil lipídico', 'Coagulación', 'Examen de orina']) {
           assert.ok(panel.includes(label));
         }
         assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("Sin validez clínica")'), true);
-        assert.equal(await ui.evaluate('Boolean(document.querySelector(".external-panel small"))'), false);
+        assert.equal(await ui.evaluate('document.querySelectorAll("app-lab-results tbody tr").length'), 18);
+        assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("00000002")'), false);
       }
 
       await ui.evaluate('document.querySelector(".sidebar button").click()');

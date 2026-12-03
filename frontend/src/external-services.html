@@ -23,6 +23,7 @@
         } @else if (labPanel(result); as panel) {
           <app-lab-results [panel]="panel" />
         } @else if (result.available) {
+          @if (service === 'lab') { <p>Registro sintético anterior sin panel LAB-SIM asociado.</p> }
           <div class="users-table">
             <table>
               <thead><tr>@for (field of layout.fields; track field.key) { <th>{{ field.label }}</th> }</tr></thead>
