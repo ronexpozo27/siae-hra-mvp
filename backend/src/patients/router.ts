@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
 import type { createIdentityLookup } from '../identity/lookup';
-import { normalize, object, validDni, type Identity } from '../identity/provider';
+import { normalize, object, validDni, type Identity, type IdentityNames } from '../identity/provider';
 import { issueProof, proofSource } from './identity-proof';
 import type { createPatientProfiles } from './profiles';
 import { auditIdentityProvider, auditOutcome, auditQuery, auditReference, httpAuditOutcome } from '../audit/recorder';
@@ -123,15 +123,16 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
     const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome));
     auditOutcome(response, httpAuditOutcome(result.status, true));
     const payload = object(result.body);
-    const identity = payload?.identity as Identity | undefined;
+    const identity = payload?.identity as IdentityNames | undefined;
     const provider = payload?.provider;
     const simulated = payload?.simulated === true;
     const actor = response.locals.user as SessionUser;
-    const source = simulated ? 'stub' : provider;
-    const proof = result.status === 200 && identity && (source === 'stub' || source === 'A' || source === 'B')
+    const source = provider === 'endpoint' ? (simulated ? 'endpoint-stub' : 'endpoint') : simulated ? 'stub' : provider;
+    const proof = result.status === 200 && identity && (source === 'stub' || source === 'A' || source === 'B'
+      || source === 'endpoint' || source === 'endpoint-stub')
       ? issueProof(actor.id, identity, source) : undefined;
     response.json({
-      identity: proof ? { identity, simulated, proof } : { error: payload?.error ?? 'Identidad no disponible.' },
+      identity: proof ? { identity, simulated, proof, source } : { status: result.status, error: payload?.error ?? 'Identidad no disponible.' },
       profiles: await profiled(response, dni),
     });
   });
@@ -168,8 +169,9 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
       const { rows: [current] } = await client.query<Patient>(`SELECT ${columns} FROM ${table} ${visibleId} FOR UPDATE`, [request.params.id]);
       if (!current) throw new PatientError(404, 'Paciente no encontrado.');
       const { identity, phone, severity } = parsePatient({ ...current, ...input }, current.dni);
-      const changed = identity.names !== current.names || identity.surnames !== current.surnames
-        || identity.birthDate !== current.birthDate || identity.sex !== current.sex;
+      const namesChanged = identity.names !== current.names || identity.surnames !== current.surnames;
+      const legacy = ['A', 'B', 'stub'].includes(current.identitySource);
+      const changed = namesChanged || (legacy && (identity.birthDate !== current.birthDate || identity.sex !== current.sex));
       const { rows: [patient] } = await client.query<Patient>(`
         UPDATE ${table} SET names = $2, surnames = $3, birth_date = $4, sex = $5, phone = $6,
           severity = $7, condition = $8, identity_source = CASE WHEN $9 THEN 'manual' ELSE identity_source END,

@@ -22,9 +22,9 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 
 ## SPEC-04 — Identidad real
 
-**Requisito:** Dos adaptadores independientes para APIs reales autorizadas (A principal, B respaldo), cada uno con URL, token y timeout propios. Consultar A primero; si devuelve identidad válida y completa, no invocar B. Ante timeout, fallo de red, 429, 5xx, respuesta inválida o campos obligatorios ausentes, invocar B una sola vez. No usar B ante DNI inválido o respuesta definitiva de DNI inexistente según contrato. No combinar respuestas de ambos. Ambos proveedores deberán entregar DNI, nombres y apellidos, nacimiento y sexo para aprobar el requisito. Si ambos fallan o no entregan identidad completa, informar indisponibilidad o datos incompletos sin inventar valores ni confirmar identidad. Permitir reintentar. Auditar proveedor utilizado, activación del respaldo y resultado sin tokens ni datos personales completos. Los secretos quedan en backend.
+**Requisito:** Endpoint.pe es el proveedor principal. Consultar desde el backend al pulsar **Consultar DNI** en Pacientes, con DNI válido y autorización para uso privado. Autocompletar nombres y apellidos y registrar su procedencia. Fecha de nacimiento y sexo son campos manuales obligatorios. Si los nombres o apellidos se editan manualmente, su procedencia pasa a manual. Manejar la inexistencia del DNI, credenciales inválidas, créditos agotados, tiempo de espera, fallos de red y respuestas incompletas sin inventar datos. Compartir consultas simultáneas al mismo DNI y reutilizar el resultado en el formulario. Mantener los secretos en backend y registrar únicamente metadatos de auditoría con referencia pseudonimizada. El proveedor secundario sigue pendiente.
 
-**Aceptación:** A exitosa implica cero llamadas a B; fallo recuperable de A implica una llamada a B; B exitosa autocompleta los cuatro campos; ambas fallan implica error controlado; DNI inválido no invoca proveedores. CI utiliza stubs y verifica estos escenarios. Probar ambos proveedores reales individualmente con consentimiento en entorno privado antes de sustentación; simular fallo de A para demostrar respaldo. No habilitar modo real si falta cobertura de campos o autorización.
+**Aceptación:** Los stubs verifican validación previa, campos consultados y manuales, procedencia persistente, deduplicación y errores controlados. El titular valida Endpoint.pe desde Pacientes con sus datos autorizados en un entorno privado, tras confirmar las condiciones del proveedor. El modo LIVE queda deshabilitado por defecto y fuera de ese entorno. Queda pendiente integrar y validar un proveedor secundario con respaldo secuencial ante fallos recuperables.
 
 ## SPEC-05 — Pacientes
 
@@ -118,4 +118,4 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 - Angular/Express/PostgreSQL/Redis; conservar arquitectura monolítica modular.
 - Persistencia estable para todos los simuladores, no solo HC y seguros.
 - CRUD del demo se conserva para datos ficticios; en producción clínica se requiere redefinir permisos de prescripción y retención.
-- Dos proveedores reales sin seleccionar; documentación oficial https://www.gob.pe/13549.
+- Endpoint.pe es el proveedor principal. La selección y validación del respaldo siguen pendientes.

@@ -1,6 +1,8 @@
-export type Identity = { dni: string; names: string; surnames: string; birthDate: string; sex: 'M' | 'F' };
-export type Result = { kind: 'found'; identity: Identity } | { kind: 'not-found' | 'incomplete' | 'transient' | 'rejected' };
-export type Provider = (dni: string) => Promise<Result>;
+export type IdentityNames = { dni: string; names: string; surnames: string };
+export type Identity = IdentityNames & { birthDate: string; sex: 'M' | 'F' };
+type Failure = 'not-found' | 'incomplete' | 'transient' | 'rejected' | 'credentials' | 'credits' | 'timeout' | 'connection';
+export type Result<T = Identity> = { kind: 'found'; identity: T } | { kind: Failure };
+export type Provider<T = Identity> = (dni: string) => Promise<Result<T>>;
 export type Config = { endpoint: URL; token: string; timeout: number };
 
 export function object(value: unknown): Record<string, unknown> | undefined {
@@ -11,7 +13,7 @@ export function validDni(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9]{8}$/.test(value);
 }
 
-function name(value: unknown): string | undefined {
+export function normalizeName(value: unknown): string | undefined {
   if (typeof value !== 'string') return;
   const text = value.trim().normalize('NFC').replace(/\s+/g, ' ');
   if (text.length <= 160 && /\p{L}/u.test(text) && !/[\p{Cc}\d]/u.test(text)
@@ -29,8 +31,8 @@ function birthDate(value: unknown): string | undefined {
 }
 
 export function normalize(dni: string, received: unknown, given: unknown, family: unknown, date: unknown, sex: unknown): Result {
-  const names = name(given);
-  const surnames = name(family);
+  const names = normalizeName(given);
+  const surnames = normalizeName(family);
   const birth = birthDate(date);
   const normalizedSex = typeof sex === 'string' ? sex.trim().toUpperCase() : '';
   const canonicalSex = ['M', 'MASCULINO'].includes(normalizedSex) ? 'M'
@@ -39,13 +41,19 @@ export function normalize(dni: string, received: unknown, given: unknown, family
   return { kind: 'found', identity: { dni, names, surnames, birthDate: birth, sex: canonicalSex } };
 }
 
-export async function queryProvider(config: Config, url: URL, parse: (status: number, body: unknown) => Result, fetcher: typeof fetch): Promise<Result> {
+export async function queryProvider<T>(config: Config, url: URL, parse: (status: number, body: unknown) => Result<T>,
+  fetcher: typeof fetch, errors?: { http: (status: number) => Failure | undefined; transport: (error: unknown) => Failure }): Promise<Result<T>> {
   try {
     const response = await fetcher(url, {
       headers: { Authorization: 'Bearer ' + config.token, Accept: 'application/json' },
       redirect: 'manual',
       signal: AbortSignal.timeout(config.timeout),
     });
+    const failure = errors?.http(response.status);
+    if (failure) {
+      await response.body?.cancel();
+      return { kind: failure };
+    }
     if (response.status === 429 || response.status >= 500) {
       await response.body?.cancel();
       return { kind: 'transient' };
@@ -58,9 +66,9 @@ export async function queryProvider(config: Config, url: URL, parse: (status: nu
       return parse(response.status, await response.json());
     } catch (error) {
       if (error instanceof SyntaxError) return { kind: 'incomplete' };
-      return { kind: 'transient' };
+      return { kind: errors?.transport(error) ?? 'transient' };
     }
-  } catch {
-    return { kind: 'transient' };
+  } catch (error) {
+    return { kind: errors?.transport(error) ?? 'transient' };
   }
 }

@@ -1,25 +1,28 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { Identity } from '../identity/provider';
+import type { Identity, IdentityNames } from '../identity/provider';
 
-type Source = 'A' | 'B' | 'stub';
+type Source = 'A' | 'B' | 'stub' | 'endpoint' | 'endpoint-stub';
+type ProofIdentity = IdentityNames & Partial<Pick<Identity, 'birthDate' | 'sex'>>;
 const validity = 10 * 60 * 1000;
 
-export function issueProof(actor: string, identity: Identity, source: Source): string | undefined {
+export function issueProof(actor: string, identity: ProofIdentity, source: Source): string | undefined {
   return sign(actor, identity, source, Date.now() + validity);
 }
 
-function sign(actor: string, identity: Identity, source: Source, expiry: number): string | undefined {
+function sign(actor: string, identity: ProofIdentity, source: Source, expiry: number): string | undefined {
   const secret = process.env.SESSION_SECRET ?? '';
   if (!/^[0-9a-f]{64}$/i.test(secret)) return;
+  const manualDemographics = source === 'endpoint' || source === 'endpoint-stub';
   const mac = createHmac('sha256', Buffer.from(secret, 'hex')).update(JSON.stringify([
-    'patient-identity-v1', actor, source, expiry, identity.dni, identity.names, identity.surnames, identity.birthDate, identity.sex,
+    'patient-identity-v1', actor, source, expiry, identity.dni, identity.names, identity.surnames,
+    manualDemographics ? null : identity.birthDate, manualDemographics ? null : identity.sex,
   ])).digest('hex');
   return `${source}.${expiry}.${mac}`;
 }
 
 export function proofSource(proof: unknown, actor: string, identity: Identity): Source | undefined {
   if (typeof proof !== 'string') return;
-  const parts = /^(A|B|stub)\.(\d{13})\.[0-9a-f]{64}$/.exec(proof);
+  const parts = /^(A|B|stub|endpoint|endpoint-stub)\.(\d{13})\.[0-9a-f]{64}$/.exec(proof);
   if (!parts || Number(parts[2]) <= Date.now()) return;
   const source = parts[1] as Source;
   const expected = sign(actor, identity, source, Number(parts[2]));

@@ -1,7 +1,7 @@
 # siae-hra
-MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. Dos proveedores reales pendientes de verificar.
+MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. La prueba privada de Endpoint.pe y el proveedor de respaldo siguen pendientes.
 
-Identidad: API A principal; API B únicamente como respaldo automático ante fallo recuperable o datos incompletos. No consultar ambas en paralelo ni combinar respuestas. Mantener simulaciones persistentes por sujeto y servicio.
+Endpoint.pe consulta nombres y apellidos. Fecha de nacimiento y sexo son manuales. Las simulaciones son persistentes por sujeto y servicio.
 
 ## Ejecutar la base de T001
 
@@ -164,30 +164,40 @@ de rol, contraseña o desactivación revocan las sesiones existentes.
 
 ## Consulta de identidad de T007
 
-`POST /api/v1/identity/lookup` requiere una sesión con acceso a Pacientes,
-origen de confianza y JSON `{"dni":"00000001"}`. El ejemplo usa un identificador
-ficticio. Una respuesta exitosa contiene `identity` con `dni`, `names`,
-`surnames`, `birthDate` (AAAA-MM-DD) y `sex` (M o F), además de `provider` y
-`simulated`. La respuesta usa `Cache-Control: no-store`.
+El botón **Consultar DNI** de Pacientes usa `POST /api/v1/patients/preview`
+para consultar identidad, seguro e historial. `POST /api/v1/identity/lookup`
+también permite consultar la identidad con sesión y origen de confianza. En
+el modo Endpoint.pe, la respuesta de identidad contiene `dni`, `names` y
+`surnames`. El formulario exige nacimiento y sexo manuales, y guarda la
+procedencia de los nombres. Los errores explican la causa sin reproducir el
+cuerpo de la respuesta del proveedor. El proveedor secundario sigue pendiente.
 
-- A es Verifik, [Perú ID Completo](https://docs.verifik.co/verifik-es/identidad/peru-id-completo/).
-  B es mblapirest, [DNI Plus](https://mblapirest.com/doc/dni), con fecha de
-  nacimiento y sexo habilitados. La documentación de B describe datos
-  referenciales y campos sujetos a habilitación.
-- B solo se invoca después de un fallo recuperable de A o una respuesta inválida
-  o incompleta. Una coincidencia definitiva de inexistencia en A devuelve
-  HTTP 404. Un DNI inválido devuelve 400. Un resultado incompleto devuelve 502
-  si no hay un respaldo completo, y la indisponibilidad devuelve 503.
-- El modo real queda deshabilitado. Para la verificación privada se requieren
-  autorización institucional para ambos servicios, datos de prueba autorizados
-  y un token por producto. Inyecta los tokens en el entorno privado, junto con
-  las URLs de `.env.example`. Habilita `IDENTITY_MODE=real` e
-  `IDENTITY_REAL_AUTHORIZED=true` únicamente con esa autorización. Cada
-  proveedor tiene un timeout configurable de 4000 ms por defecto.
-- El backend registra proveedor, activación del respaldo y resultado, y
-  descarta la respuesta original de cada proveedor. Los stubs locales prueban
-  los adaptadores sin llamadas externas. La verificación real individual
-  permanece pendiente.
+Para la prueba LIVE privada, revisa los [términos de Endpoint.pe](https://endpoint.pe/terms)
+y agrega a `.env` local `ENDPOINT_API_URL=https://api.endpoint.pe/v1/dni/`,
+`ENDPOINT_API_TIMEOUT_MS=5000` y tu clave como `ENDPOINT_API_TOKEN`.
+Conserva el modo deshabilitado en el archivo. Actívalo temporalmente en una
+terminal PowerShell privada, con la configuración local de PostgreSQL, Redis y sesión:
+
+```powershell
+docker compose up -d --wait
+npm.cmd run build
+npm.cmd run db:migrate
+$env:NODE_ENV = 'development'
+$env:IDENTITY_MODE = 'endpoint-live'
+$env:IDENTITY_REAL_AUTHORIZED = 'true'
+$env:APP_ORIGIN = 'http://127.0.0.1:3000'
+try {
+    npm.cmd start
+} finally {
+    Remove-Item Env:NODE_ENV, Env:IDENTITY_MODE, Env:IDENTITY_REAL_AUTHORIZED, Env:APP_ORIGIN
+}
+```
+
+Abre `http://127.0.0.1:3000/pacientes`, inicia sesión y pulsa **Consultar DNI**
+con tu DNI autorizado. Comprueba el autocompletado y que nacimiento y sexo
+sigan vacíos. Para probar la consulta basta con revisar el formulario.
+El modo LIVE escucha únicamente en loopback y queda inactivo en producción
+y en Cloud Run.
 
 ## Gestión de pacientes de T008
 
@@ -205,9 +215,9 @@ es único y se conserva al dar de baja un registro. El alta inicia en
 | `PATCH /api/v1/patients/{id}` | Edita los campos de registro salvo el DNI y permite actualizar `condition`. |
 | `DELETE /api/v1/patients/{id}` | Da de baja el registro. Devuelve 409 si tiene dependencias. |
 
-Para autocompletar en desarrollo, usa `IDENTITY_MODE=stub` y los DNI
-ficticios `00000001` o `00000002`. El stub queda identificado como
-simulado y la identidad permanece sin verificar. Para consultar el
+Para probar el autocompletado parcial en desarrollo, usa
+`IDENTITY_MODE=endpoint-stub` y el DNI ficticio `00000001`. El stub queda
+identificado como simulado y la identidad permanece sin verificar. Para consultar el
 simulador, configura `MOCK_BASE_URL`, el `MOCK_INTERNAL_TOKEN` compartido
 y un `MOCK_HMAC_SECRET` estable de al menos 32 bytes. El simulador recibe
 un identificador derivado del DNI. **No disponible** indica ausencia de

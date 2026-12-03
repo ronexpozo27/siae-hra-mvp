@@ -34,11 +34,11 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Aceptación: Alta de cuenta permite login; restricciones verificadas.
 - Evidencia local: `npm run verify` pasó con 18 pruebas. Chrome verificó el alta y listado. Las cuentas de los tres roles iniciaron sesión. PostgreSQL rechazó duplicados, conservó un administrador ante bajas concurrentes y revocó las sesiones al cambiar rol o contraseña, desactivar o eliminar.
 
-## T007 — Dos APIs reales de identidad
-- [ ] Adaptadores A principal y B respaldo secuencial; contratos, timeout y manejo de fallos; stubs para CI.
-- Aceptación: A exitosa no invoca B; fallo recuperable de A activa B una vez; fallo doble controlado; DNI inválido no consulta; ambos proveedores reales verificados individualmente con autorización y campos completos.
-- Evidencia local: `npm run verify` pasó con 24 pruebas. Los stubs validaron los adaptadores de Verifik A y mblapirest B, éxito de A, respaldo secuencial, timeout, red, 429 y 5xx, inexistencia definitiva, entradas inválidas y respuestas incompletas sin combinar campos. El endpoint exige sesión y verifica origen.
-- Cierre provisional aprobado: implementación técnica y 24 pruebas locales aprobadas. El modo real permanece deshabilitado. Antes de la aceptación final del MVP se requieren autorización institucional, tokens con todos los campos habilitados y verificación privada individual de ambos proveedores con datos autorizados.
+## T007 — Identidad por DNI
+- [ ] Endpoint.pe como principal con autocompletado de nombres y apellidos; nacimiento y sexo obligatorios de ingreso manual; respaldo secuencial pendiente.
+- Aceptación: Validación con stubs de consulta, procedencia, integración con Pacientes, deduplicación y errores. Prueba privada de Endpoint.pe por parte del titular tras revisar las condiciones. Integrar y validar el proveedor de respaldo.
+- Evidencia local: `npm.cmd run verify` aprobó 35 pruebas. Chrome comprobó el autocompletado y los campos manuales vacíos y obligatorios. Las pruebas de API confirmaron la procedencia persistente, el cambio a manual tras editar apellidos, los errores diferenciados, la deduplicación y los resultados simulados de seguro e historial.
+- Pendiente: prueba LIVE privada y segundo proveedor. LIVE se mantiene deshabilitado por defecto.
 
 ## T008 — Pacientes
 - [x] CRUD, autocompletado, seguro y HC automáticos, gravedad; condición solo editable en edición.
