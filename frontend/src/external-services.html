@@ -6,7 +6,9 @@
     <button type="button" (click)="show('recent')" [class.secondary]="view() !== 'recent'" [disabled]="busy()">Últimas 10 consultas</button>
     <button type="button" (click)="show('records')" [class.secondary]="view() !== 'records'" [disabled]="busy()">Gestionar registros</button>
   </div>
-  <p class="notice">Datos simulados para el MVP académico.</p>
+  @if (!clinicalHistory(result() ?? undefined)) {
+    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : 'Datos simulados para el MVP académico.' }}</p>
+  }
   @switch (view()) {
     @case ('query') {
       <form (submit)="search($event)">
@@ -15,8 +17,10 @@
         <div class="users-actions"><button type="submit" [disabled]="busy()">Buscar</button></div>
       </form>
       @if (result(); as result) {
-        <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2>
-        @if (result.available) {
+        @if (service !== 'hc') { <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2> }
+        @if (clinicalHistory(result); as history) {
+          <app-clinical-history [profile]="history" />
+        } @else if (result.available) {
           <div class="users-table">
             <table>
               <thead><tr>@for (field of layout.fields; track field.key) { <th>{{ field.label }}</th> }</tr></thead>
@@ -29,7 +33,7 @@
           </div>
         } @else { <p role="status">No disponible</p> }
       }
-      <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small>
+      @if (service !== 'hc') { <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small> }
     }
     @case ('recent') {
       <h2>Últimas 10 búsquedas realizadas</h2>
@@ -98,7 +102,9 @@
             </select>
           </div>
         </div>
-        @if (available()) {
+        @if (edited.mode === 'read' && clinicalHistory(edited.record); as history) {
+          <app-clinical-history [profile]="history" />
+        } @else if (available()) {
           @for (row of entries(); track $index; let i = $index) {
             <div class="users-fields">
               @for (field of layout.fields; track field.key) {

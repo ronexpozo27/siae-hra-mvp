@@ -225,6 +225,8 @@ datos. Los fallos de conexión o respuesta se muestran por separado.
 
 ## Consultas externas de T009
 
+Historial clínico muestra el mismo perfil que **Ver historial** en Pacientes, con código sintético, grupo y Rh, alergias, revisiones, medicaciones ficticias y antecedentes. La consulta acepta cualquier DNI válido de ocho dígitos y utiliza exclusivamente el simulador. Los registros anteriores sin resumen ampliado siguen mostrando sus revisiones. Los datos carecen de validez clínica.
+
 Historial clínico, Laboratorio, Imágenes y Seguros ofrecen una consulta por
 DNI, las últimas diez consultas por servicio y la gestión de perfiles
 simulados. Los tres roles tienen acceso. El monolito usa la configuración

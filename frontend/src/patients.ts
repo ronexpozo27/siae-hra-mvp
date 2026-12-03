@@ -1,7 +1,9 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Identity } from '../../backend/src/identity/provider';
-import type { Profiles, Attention } from '../../backend/src/patients/types';
+import type { Profiles } from '../../backend/src/patients/types';
+import type { ClinicalHistory } from '../../backend/src/services/types';
+import { ClinicalHistoryComponent } from './clinical-history';
 import { SessionService } from './session.service';
 
 type Patient = Identity & { id: string; phone: string | null; severity: string; condition: string; identitySource: string; profiles: Profiles };
@@ -11,7 +13,7 @@ type Preview = { identity: {
 } };
 type Mode = 'create' | 'list' | 'detail' | 'edit';
 
-@Component({ templateUrl: './patients.html' })
+@Component({ templateUrl: './patients.html', imports: [ClinicalHistoryComponent] })
 export class PatientsComponent {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
@@ -33,7 +35,7 @@ export class PatientsComponent {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  readonly attentions = signal<Attention[]>([]);
+  readonly clinicalHistory = signal<ClinicalHistory | null>(null);
   readonly page = signal(1);
   readonly hasMore = signal(false);
   readonly levels = ['Leve', 'Medio', 'Grave'];
@@ -96,7 +98,7 @@ export class PatientsComponent {
     this.lookingUp.set(false);
     this.namesEdited.set(false);
     this.lastLookup = undefined;
-    this.attentions.set([]);
+    this.clinicalHistory.set(null);
   }
 
   async lookup(dni: string): Promise<void> {
@@ -148,7 +150,7 @@ export class PatientsComponent {
   }
 
   async load(page: number): Promise<void> {
-    this.attentions.set([]);
+    this.clinicalHistory.set(null);
     const found = await this.request<{ patients: Patient[]; hasMore: boolean }>('/search', 'POST', { ...this.filters, page });
     this.rows.set(found?.patients ?? []);
     this.hasMore.set(found?.hasMore ?? false);
@@ -213,7 +215,7 @@ export class PatientsComponent {
   }
 
   showHistory(profiles: Profiles): void {
-    this.attentions.set(profiles.hc.status === 'available' ? profiles.hc.data.attentions : []);
+    this.clinicalHistory.set(profiles.hc.status === 'available' ? profiles.hc.data : null);
   }
 
   private async returnToLogin(): Promise<void> {

@@ -122,13 +122,10 @@
       </div>
     </form>
   }
-  @if (attentions().length) {
+  @if (clinicalHistory(); as history) {
     <section class="panel">
-      <h2>Historial clínico simulado</h2>
-      <div class="users-table"><table><thead><tr><th>Fecha</th><th>Atención</th></tr></thead><tbody>
-        @for (attention of attentions(); track $index) { <tr><td>{{ attention.date }}</td><td>{{ attention.type }}</td></tr> }
-      </tbody></table></div>
-      <div class="users-actions"><button type="button" class="secondary" (click)="attentions.set([])">Cerrar HC</button></div>
+      <app-clinical-history [profile]="history" />
+      <div class="users-actions"><button type="button" class="secondary" (click)="clinicalHistory.set(null)">Cerrar HC</button></div>
     </section>
   }
   @if (busy()) { <p role="status">Procesando…</p> }

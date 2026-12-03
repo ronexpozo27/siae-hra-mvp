@@ -37,13 +37,24 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
   const identities = [];
   const password = randomBytes(24).toString('hex');
   const profileCalls = [];
+  const clinicalHistory = {
+    attentions: [{ date: '2020-01-01', type: 'Control simulado' }],
+    summary: { code: 'HC-SIM-100', bloodGroup: 'AB', rh: '+', allergies: [],
+      reviewCount: 3, medications: [{ date: '2020-01-01', name: 'Producto ficticio A' }],
+      background: 'Antecedente ficticio de fractura antigua' },
+  };
   const { app, closeDatabase } = createApp(undefined, async dni => {
     profileCalls.push(dni);
     if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
     if (dni !== '00000001' && dni !== '00000003') return { insurance: { status: 'absent' }, hc: { status: 'error' } };
     return { insurance: { status: 'available', data: { insurer: 'Sanitas' } },
-      hc: { status: 'available', data: { attentions: [{ date: '2020-01-01', type: 'Control simulado' }] } } };
-  }, { list: async () => [] });
+      hc: { status: 'available', data: clinicalHistory } };
+  }, {
+    list: async () => [],
+    query: async (service, dni) => service === 'hc' && dni === '00000001'
+      ? { available: true, simulated: true, version: 1, data: clinicalHistory }
+      : { available: false, simulated: true, version: 1, data: null },
+  });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
   context.after(async () => {
@@ -58,7 +69,9 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         await closeDatabase();
       } finally {
         try {
-          await pool.query('DELETE FROM siae_hra.users WHERE id = ANY($1::uuid[])', [identities.map(user => user.id)]);
+          const ids = identities.map(user => user.id);
+          await pool.query('DELETE FROM siae_hra.consultations WHERE actor_id = ANY($1::uuid[])', [ids]);
+          await pool.query('DELETE FROM siae_hra.users WHERE id = ANY($1::uuid[])', [ids]);
         } finally {
           await pool.end();
         }
@@ -159,7 +172,7 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         for (const path of ['/historial-clinico', '/laboratorio', '/imagenes', '/seguros']) {
           await navigate(path);
           await waitFor(() => ui.evaluate(
-            'Boolean(document.querySelector("#service-dni")) && document.querySelector(".external-panel").textContent.includes("Datos simulados")',
+            'Boolean(document.querySelector("#service-dni")) && /Datos simulados|Sin validez cl.nica/.test(document.querySelector(".external-panel").textContent)',
           ), 'consulta externa en ' + path);
         }
         await ui.evaluate(`
@@ -243,6 +256,10 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         assert.deepEqual(profileCalls, ['00000001']);
         await ui.evaluate('document.querySelector("#patient-history-open").click()');
         await waitFor(() => ui.evaluate('document.querySelector(".patients-panel").textContent.includes("Control simulado")'), 'detalle de historial');
+        const patientHistory = await ui.evaluate('document.querySelector("app-clinical-history").textContent');
+        for (const label of ['HC-SIM-100', 'AB+', 'Ninguna registrada', 'Producto ficticio A', 'fractura antigua', 'Sin validez clínica']) {
+          assert.ok(patientHistory.includes(label));
+        }
         await setDni('00000001');
         await waitFor(() => ui.evaluate('document.querySelector("#patient-lookup")?.disabled === false'), 'botón Consultar DNI');
         await ui.evaluate('document.querySelector("#patient-lookup").click()');
@@ -268,6 +285,16 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           'document.documentElement.scrollWidth === innerWidth && document.querySelector(".sidebar nav").scrollWidth > innerWidth',
         ));
         await ui.send('Emulation.clearDeviceMetricsOverride');
+        await navigate('/historial-clinico');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de historial');
+        await ui.evaluate(          '(() => { const field = document.querySelector("#service-dni"); field.value = "00000001"; field.form.requestSubmit(); })()',
+        );
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-clinical-history"))'), 'resultado del módulo de historial');
+        assert.equal(await ui.evaluate('document.querySelector("app-clinical-history").textContent'), patientHistory);
+        if (screenshots) {
+          const { data } = await ui.send('Page.captureScreenshot', { format: 'png' });
+          await writeFile(resolve(screenshots, 'historial-clinico.png'), Buffer.from(data, 'base64'));
+        }
       }
 
       await ui.evaluate('document.querySelector(".sidebar button").click()');

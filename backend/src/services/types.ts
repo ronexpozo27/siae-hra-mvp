@@ -10,8 +10,21 @@ export const catalog = {
   report: ['Informe ficticio A', 'Informe ficticio B'],
 } as const;
 
+export type ClinicalHistory = {
+  attentions: { date: string; type: string }[];
+  summary?: {
+    code: string;
+    bloodGroup: string;
+    rh: string;
+    allergies: string[];
+    reviewCount: number;
+    medications: { date: string; name: string }[];
+    background: string;
+  };
+};
+
 export type ServiceData = {
-  hc: { attentions: { date: string; type: string }[] };
+  hc: ClinicalHistory;
   lab: { results: { date: string; exam: string; result: string; status: 'disponible' }[] };
   img: { reports: { date: string; study: string; report: string }[] };
   insurance: { insurer: string };
