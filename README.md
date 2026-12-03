@@ -1,5 +1,5 @@
 # siae-hra
-MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. La prueba privada de Endpoint.pe y el proveedor de respaldo siguen pendientes.
+MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. El titular validó Endpoint.pe en privado; el proveedor de respaldo sigue pendiente.
 
 Endpoint.pe consulta nombres y apellidos. Fecha de nacimiento y sexo son manuales. Las simulaciones son persistentes por sujeto y servicio.
 

@@ -38,7 +38,9 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - [ ] Endpoint.pe como principal con autocompletado de nombres y apellidos; nacimiento y sexo obligatorios de ingreso manual; respaldo secuencial pendiente.
 - Aceptación: Validación con stubs de consulta, procedencia, integración con Pacientes, deduplicación y errores. Prueba privada de Endpoint.pe por parte del titular tras revisar las condiciones. Integrar y validar el proveedor de respaldo.
 - Evidencia local: `npm.cmd run verify` aprobó 35 pruebas. Chrome comprobó el autocompletado y los campos manuales vacíos y obligatorios. Las pruebas de API confirmaron la procedencia persistente, el cambio a manual tras editar apellidos, los errores diferenciados, la deduplicación y los resultados simulados de seguro e historial.
-- Pendiente: prueba LIVE privada y segundo proveedor. LIVE se mantiene deshabilitado por defecto.
+- Evidencia LIVE privada: el titular confirmó que la consulta desde Pacientes autocompletó correctamente nombres y apellidos con Endpoint.pe. No se registraron datos personales.
+- Verificación posterior: se restauraron la URL del simulador local, el Bearer compartido y el secreto para derivar `subjectKey` en el entorno privado. Las consultas con un DNI ficticio devolvieron HTTP 200 en ambos servicios, con historial disponible y seguro sin datos, de forma estable al repetirlas. `npm.cmd run verify` aprobó las 35 pruebas sin consultas a Endpoint.pe.
+- Pendiente: integrar y validar el segundo proveedor. LIVE se mantiene deshabilitado por defecto.
 
 ## T008 — Pacientes
 - [x] CRUD, autocompletado, seguro y HC automáticos, gravedad; condición solo editable en edición.

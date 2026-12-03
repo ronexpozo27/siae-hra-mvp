@@ -70,7 +70,7 @@ export class PatientsComponent {
       if (result.identity.proof || result.identity.status === 404) this.lastLookup = { dni, until: Date.now() + 9 * 60000 };
       this.previewMessage.set(result.identity.simulated ? 'Datos ficticios del stub. Identidad sin verificar.'
         : result.identity.error ?? (result.identity.source === 'endpoint'
-          ? 'Nombres y apellidos consultados en Endpoint.pe. Completa el nacimiento y sexo manualmente.'
+          ? 'Completa la fecha de nacimiento y el sexo manualmente.'
           : 'Identidad obtenida del proveedor.'));
     } catch {
       if (seq === this.sequence) {
