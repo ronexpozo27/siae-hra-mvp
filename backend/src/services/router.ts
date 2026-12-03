@@ -140,6 +140,11 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
     return { ...record, dni: documents.get(key) ?? null };
   }
 
+  if (service === 'img') router.get('/assets/:name', async (request, response) => {
+    const bytes = await client.image(request.params.name);
+    response.set('Cache-Control', 'private, no-store').type('png').send(bytes);
+  });
+
   router.get('/records', async (_request, response) => {
     const records = await client.list(service);
     const documents = records.length ? await registeredDocuments() : new Map();

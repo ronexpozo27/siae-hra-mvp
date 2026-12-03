@@ -65,11 +65,17 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       hc: { status: 'available', data: clinicalHistory } };
   }, {
     list: async () => [],
+    image: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jkXQAAAAASUVORK5CYII=', 'base64'),
     query: async (service, dni) => service === 'hc' && dni === '00000001'
       ? { available: true, simulated: true, version: 1, data: clinicalHistory }
       : service === 'lab' && dni === '00000011'
         ? { available: true, simulated: true, version: 1, data: { panel: labPanel, results: [] } }
-        : { available: false, simulated: true, version: 1, data: null },
+        : service === 'img' && dni === '00000011'
+          ? { available: true, simulated: true, version: 1, data: {
+            image: { code: 'IMG-SIM-001', dataset: 'organamnist', asset: 'organamnist-001.png' },
+            reports: [{ date: '2025-05-12', study: 'Tomografía simulada', report: 'Informe ficticio A' }],
+          } }
+          : { available: false, simulated: true, version: 1, data: null },
   });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
@@ -322,6 +328,12 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("Sin validez clínica")'), true);
         assert.equal(await ui.evaluate('document.querySelectorAll("app-lab-results tbody tr").length'), 18);
         assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("00000002")'), false);
+        await navigate('/imagenes');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de Imágenes');
+        await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = "00000011"; field.form.requestSubmit(); })()');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-image-study img")?.naturalWidth)'), 'PNG de referencia cargado');
+        const reference = await ui.evaluate('document.querySelector("app-image-study").textContent');
+        for (const label of ['IMG-SIM-001', 'OrganAMNIST', 'MedMNIST+', 'CC BY 4.0', 'No corresponde al DNI']) assert.ok(reference.includes(label));
       }
 
       await ui.evaluate('document.querySelector(".sidebar button").click()');

@@ -56,13 +56,25 @@ function validLabPanel(value: unknown): boolean {
   return true;
 }
 
+export const imageAsset = /^(organamnist|breastmnist|pneumoniamnist)-(00[1-9]|01[0-9]|02[0-5])\.png$/;
+
+function validImageReference(value: unknown): boolean {
+  const image = object(value);
+  return !!image && Object.keys(image).length === 3 && typeof image.code === 'string'
+    && /^IMG-SIM-(00[1-9]|0[1-6][0-9]|07[0-5])$/.test(image.code)
+    && typeof image.asset === 'string' && imageAsset.exec(image.asset)?.[1] === image.dataset
+    && typeof image.dataset === 'string';
+}
+
 export function parseProfile<S extends Service>(service: S, available: unknown, input: unknown, strict = false): ProfileInput<S> | undefined {
   if (available === false && input === null) return { available: false, data: null };
   const data = object(input);
   if (available !== true || !data) return;
   const detailed = service === 'hc' && !strict && Object.hasOwn(data, 'summary');
   const labPanel = service === 'lab' && !strict && Object.hasOwn(data, 'panel');
-  if (Object.keys(data).length !== (detailed || labPanel ? 2 : 1)) return;
+  const image = service === 'img' && !strict && Object.hasOwn(data, 'image');
+  if (Object.keys(data).length !== (detailed || labPanel || image ? 2 : 1)) return;
+  if (image && !validImageReference(data.image)) return;
   if (labPanel && !validLabPanel(data.panel)) return;
   const validText = (field: keyof typeof catalog, value: unknown) => typeof value === 'string'
     && (strict ? (catalog[field] as readonly string[]).includes(value) : !!value.trim() && value.length <= 160);

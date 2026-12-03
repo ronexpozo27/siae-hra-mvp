@@ -7,7 +7,7 @@
     <button type="button" (click)="show('records')" [class.secondary]="view() !== 'records'" [disabled]="busy()">Gestionar registros</button>
   </div>
   @if (!clinicalHistory(result() ?? undefined)) {
-    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : service === 'lab' ? 'Datos simulados de laboratorio. Sin validez clínica.' : 'Datos simulados para el MVP académico.' }}</p>
+    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : service === 'lab' ? 'Datos simulados de laboratorio. Sin validez clínica.' : service === 'img' ? 'Informes simulados e imágenes de referencia académica. Sin validez clínica.' : 'Datos simulados para el MVP académico.' }}</p>
   }
   @switch (view()) {
     @case ('query') {
@@ -17,12 +17,13 @@
         <div class="users-actions"><button type="submit" [disabled]="busy()">Buscar</button></div>
       </form>
       @if (result(); as result) {
-        @if (service !== 'hc' && service !== 'lab') { <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2> }
+        @if (service === 'insurance') { <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2> }
         @if (clinicalHistory(result); as history) {
           <app-clinical-history [profile]="history" />
         } @else if (labPanel(result); as panel) {
           <app-lab-results [panel]="panel" />
         } @else if (result.available) {
+          @if (imageReference(result); as image) { <app-image-study [image]="image" /> }
           @if (service === 'lab') { <p>Registro sintético anterior sin panel LAB-SIM asociado.</p> }
           <div class="users-table">
             <table>
@@ -36,7 +37,7 @@
           </div>
         } @else { <p role="status">No disponible</p> }
       }
-      @if (service !== 'hc' && service !== 'lab') { <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small> }
+      @if (service === 'insurance') { <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small> }
     }
     @case ('recent') {
       <h2>Últimas 10 búsquedas realizadas</h2>
@@ -100,6 +101,7 @@
           } @else {
             <div><strong>DNI del paciente</strong><p>{{ edited.record?.dni ?? '—' }}</p></div>
           }
+          @if (edited.mode === 'read' && imageReference(edited.record); as image) { <app-image-study [image]="image" /> }
           <div><label for="record-availability">Disponibilidad</label>
             <select id="record-availability" #availability (change)="available.set(availability.value === 'true')" [disabled]="edited.mode === 'read'">
               <option value="true" [selected]="available()">Disponible</option><option value="false" [selected]="!available()">No disponible</option>

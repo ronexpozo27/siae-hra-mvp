@@ -6,8 +6,8 @@ export const catalog = {
   type: ['Evaluación simulada', 'Control simulado', 'Seguimiento simulado'],
   exam: ['Hemograma simulado', 'Panel simulado de laboratorio'],
   result: ['Resultado ficticio A', 'Resultado ficticio B'],
-  study: ['Radiografía simulada', 'Ecografía simulada'],
-  report: ['Informe ficticio A', 'Informe ficticio B'],
+  study: ['Radiografía simulada', 'Ecografía simulada', 'Tomografía simulada'],
+  report: ['Informe ficticio A', 'Informe ficticio B', 'Ejemplo académico sin interpretación diagnóstica'],
 } as const;
 
 export type ClinicalHistory = {
@@ -29,10 +29,16 @@ export type LabPanel = {
   groups: { name: string; rows: { exam: string; result: string; unit: string }[] }[];
 };
 
+export type ImageReference = {
+  code: string;
+  dataset: 'organamnist' | 'breastmnist' | 'pneumoniamnist';
+  asset: string;
+};
+
 export type ServiceData = {
   hc: ClinicalHistory;
   lab: { results: { date: string; exam: string; result: string; status: 'disponible' }[]; panel?: LabPanel };
-  img: { reports: { date: string; study: string; report: string }[] };
+  img: { reports: { date: string; study: string; report: string }[]; image?: ImageReference };
   insurance: { insurer: string };
 };
 

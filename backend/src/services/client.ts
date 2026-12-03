@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { object, validDni } from '../identity/provider';
 import type { Profile, ProfileInput, Service } from './types';
-import { parseProfile } from './validation';
+import { imageAsset, parseProfile } from './validation';
 import { isOrderStatus, type Destination, type OrderStatus } from '../orders/types';
 import type { PharmacyChange, PharmacyFields } from '../pharmacy/types';
 import { cloudRunIdentity } from './cloud-run-identity';
@@ -65,7 +65,7 @@ function pharmacyRecord(value: unknown, key: string) {
 
 export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) {
   const identity = cloudRunIdentity(metadataFetcher);
-  async function request(service: Service | 'orders' | 'pharmacy', path: string, method: string, body?: object, idempotencyKey?: string) {
+  async function request(service: Service | 'orders' | 'pharmacy', path: string, method: string, body?: object, idempotencyKey?: string, png = false) {
     const settings = config();
     if (!settings) throw new SimulatorError();
     try {
@@ -86,6 +86,16 @@ export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) 
         await response.body?.cancel();
         throw new SimulatorError([400, 404, 409].includes(response.status) ? response.status : 503);
       }
+      if (png) {
+        const size = Number(response.headers.get('content-length'));
+        if (response.headers.get('content-type') !== 'image/png' || !Number.isSafeInteger(size) || size < 8 || size > 1024 * 1024) {
+          await response.body?.cancel();
+          throw new SimulatorError();
+        }
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (bytes.length > 1024 * 1024 || !bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) throw new SimulatorError();
+        return bytes;
+      }
       return await response.json() as unknown;
     } catch (error) {
       if (error instanceof SimulatorError) throw error;
@@ -94,6 +104,12 @@ export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) 
   }
 
   return {
+    async image(name: string): Promise<Buffer> {
+      if (!imageAsset.test(name)) throw new SimulatorError(404);
+      const bytes = await request('img', '/assets/' + name, 'GET', undefined, undefined, true);
+      if (!Buffer.isBuffer(bytes)) throw new SimulatorError();
+      return bytes;
+    },
     async query<S extends Service>(service: S, dni: string): Promise<Profile<S>> {
       const key = subjectKey(dni);
       if (!key) throw new SimulatorError();
