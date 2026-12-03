@@ -36,9 +36,14 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
   const pool = createDatabasePool();
   const identities = [];
   const password = randomBytes(24).toString('hex');
-  const { app, closeDatabase } = createApp(undefined, async () => ({
-    insurance: { status: 'absent' }, hc: { status: 'error' },
-  }), { list: async () => [] });
+  const profileCalls = [];
+  const { app, closeDatabase } = createApp(undefined, async dni => {
+    profileCalls.push(dni);
+    if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
+    if (dni !== '00000001' && dni !== '00000003') return { insurance: { status: 'absent' }, hc: { status: 'error' } };
+    return { insurance: { status: 'available', data: { insurer: 'Sanitas' } },
+      hc: { status: 'available', data: { attentions: [{ date: '2020-01-01', type: 'Control simulado' }] } } };
+  }, { list: async () => [] });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
   context.after(async () => {
@@ -222,13 +227,23 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         `);
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#patient-dni"))'), 'formulario de pacientes');
         assert.equal(await ui.evaluate('Boolean(document.querySelector("#patient-condition"))'), false);
-        await ui.evaluate(`
-          (() => {
-            const dni = document.querySelector('#patient-dni');
-            dni.value = '00000001';
-            dni.dispatchEvent(new Event('input', { bubbles: true }));
-          })()
-        `);
+        const setDni = value => ui.evaluate(
+          '(() => { const input = document.querySelector("#patient-dni"); input.value = '
+          + JSON.stringify(value) + '; input.dispatchEvent(new Event("input", { bubbles: true })); })()',
+        );
+        const profileValues = () => ui.evaluate('["insurance", "history"].map(key => document.querySelector("#patient-" + key).value)');
+        assert.deepEqual(await profileValues(), ['Pendiente de consulta', 'Pendiente de consulta']);
+        assert.equal(await ui.evaluate('["insurance", "history"].every(key => document.querySelector("#patient-" + key).readOnly)'), true);
+        await setDni('0000000');
+        await setDni('00000002');
+        await setDni('00000001');
+        await waitFor(async () => (await profileValues())[0] === 'Consultando', 'estado de consulta del formulario');
+        await waitFor(async () => (await profileValues())[0] === 'Sanitas', 'consulta automática de perfiles');
+        assert.deepEqual(await profileValues(), ['Sanitas', 'Disponible']);
+        assert.deepEqual(profileCalls, ['00000001']);
+        await ui.evaluate('document.querySelector("#patient-history-open").click()');
+        await waitFor(() => ui.evaluate('document.querySelector(".patients-panel").textContent.includes("Control simulado")'), 'detalle de historial');
+        await setDni('00000001');
         await waitFor(() => ui.evaluate('document.querySelector("#patient-lookup")?.disabled === false'), 'botón Consultar DNI');
         await ui.evaluate('document.querySelector("#patient-lookup").click()');
         await waitFor(() => ui.evaluate(
@@ -238,6 +253,16 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           const field = document.querySelector(selector);
           return field.required && !field.value;
         })`), true);
+        assert.deepEqual(profileCalls, ['00000001']);
+        await setDni('00000003');
+        await waitFor(() => profileCalls.includes('00000003'), 'inicio de consulta que quedará obsoleta');
+        await setDni('00000002');
+        await waitFor(async () => (await profileValues())[0] === 'No disponible', 'ausencia de seguro');
+        await new Promise(resolve => setTimeout(resolve, 600));
+        assert.deepEqual(await profileValues(), ['No disponible', 'Error de conexión o respuesta']);
+        assert.equal(await ui.evaluate('Boolean(document.querySelector("#patient-history-open"))'), false);
+        await setDni('');
+        await waitFor(async () => (await profileValues())[0] === 'Pendiente de consulta', 'limpieza de resultados');
         await ui.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
         assert.ok(await ui.evaluate(
           'document.documentElement.scrollWidth === innerWidth && document.querySelector(".sidebar nav").scrollWidth > innerWidth',

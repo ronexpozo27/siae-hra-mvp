@@ -28,7 +28,7 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 
 ## SPEC-05 — Pacientes
 
-**Requisito:** Registro con DNI único, nombre, nacimiento, sexo, teléfono opcional, gravedad Leve/Medio/Grave. Seguro y HC automáticos desde simuladores. Condición inicial Internado; no aparece en alta de registro. En listado aparece como texto; solo editar permite Internado/En alta. Ver HC si disponible. CRUD con protección de dependencias.
+**Requisito:** Registro con DNI único, nombre, nacimiento, sexo, teléfono opcional, gravedad Leve/Medio/Grave. Seguro y HC de solo lectura, consultados en paralelo tras completar ocho dígitos del DNI y esperar 300 ms. La consulta a Endpoint.pe es manual e independiente. Condición inicial Internado; no aparece en alta de registro. En listado aparece como texto; solo editar permite Internado/En alta. Ver HC si disponible. CRUD con protección de dependencias.
 
 **Aceptación:** Duplicados 409; datos de seguro y HC coinciden con módulos externos; condición no editable desde tabla.
 
@@ -58,7 +58,7 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 
 ## SPEC-10 — Seguros
 
-**Requisito:** Consultar DNI; afiliación activa muestra aseguradora SIS, EsSalud, MAPFRE, Pacífico, Rímac, La Positiva u otra; sin activa solo No disponible. Últimas diez consultas; CRUD simulado.
+**Requisito:** Consultar DNI; afiliación activa muestra aseguradora SIS, EsSalud, MAPFRE, Pacífico, Rímac, La Positiva o Sanitas; se conserva Otra en registros previos; sin activa solo No disponible. Últimas diez consultas; CRUD simulado.
 
 **Aceptación:** Misma afiliación en registro, listado y servicio; ausencia no se regenera.
 

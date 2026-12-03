@@ -2,7 +2,7 @@ export const services = ['hc', 'lab', 'img', 'insurance'] as const;
 export type Service = typeof services[number];
 
 export const catalog = {
-  insurer: ['SIS', 'EsSalud', 'MAPFRE', 'Pacífico', 'Rímac', 'La Positiva', 'Otra'],
+  insurer: ['SIS', 'EsSalud', 'MAPFRE', 'Pacífico', 'Rímac', 'La Positiva', 'Sanitas', 'Otra'],
   type: ['Evaluación simulada', 'Control simulado', 'Seguimiento simulado'],
   exam: ['Hemograma simulado', 'Panel simulado de laboratorio'],
   result: ['Resultado ficticio A', 'Resultado ficticio B'],

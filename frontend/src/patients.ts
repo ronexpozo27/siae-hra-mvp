@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Identity } from '../../backend/src/identity/provider';
 import type { Profiles, Attention } from '../../backend/src/patients/types';
@@ -8,7 +8,7 @@ type Patient = Identity & { id: string; phone: string | null; severity: string; 
 type Preview = { identity: {
   identity?: Pick<Identity, 'dni' | 'names' | 'surnames'> & Partial<Pick<Identity, 'birthDate' | 'sex'>>;
   simulated?: boolean; source?: string; proof?: string; error?: string; status?: number;
-}; profiles: Profiles };
+} };
 type Mode = 'create' | 'list' | 'detail' | 'edit';
 
 @Component({ templateUrl: './patients.html' })
@@ -16,12 +16,17 @@ export class PatientsComponent {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private sequence = 0;
+  private currentDni = '';
+  private profileTimer?: ReturnType<typeof setTimeout>;
+  private profileRequest?: AbortController;
   private lastLookup?: { dni: string; until: number };
   private filters: Record<string, string> = {};
   readonly mode = signal<Mode>('create');
   readonly selected = signal<Patient | null>(null);
   readonly rows = signal<Patient[]>([]);
   readonly preview = signal<Preview | null>(null);
+  readonly profiles = signal<Profiles | null>(null);
+  readonly profilesLoading = signal(false);
   readonly previewMessage = signal('');
   readonly lookingUp = signal(false);
   readonly namesEdited = signal(false);
@@ -34,8 +39,44 @@ export class PatientsComponent {
   readonly levels = ['Leve', 'Medio', 'Grave'];
   readonly conditions = ['Internado', 'En alta'];
 
-  create(): void {
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.resetPreview());
+  }
+
+  changeDni(dni: string): void {
+    if (dni === this.currentDni) return;
     this.resetPreview();
+    this.currentDni = dni;
+    if (!/^[0-9]{8}$/.test(dni)) return;
+    this.profilesLoading.set(true);
+    this.profileTimer = setTimeout(() => void this.lookupProfiles(dni), 300);
+  }
+
+  private async lookupProfiles(dni: string): Promise<void> {
+    const controller = new AbortController();
+    this.profileRequest = controller;
+    try {
+      const response = await fetch('/api/v1/patients/preview', {
+        ...this.options('POST', { dni, scope: 'profiles' }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+      });
+      if (controller.signal.aborted) return;
+      if (response.status === 401) { await this.returnToLogin(); return; }
+      if (!response.ok) throw new Error();
+      const result = await response.json() as { profiles: Profiles };
+      if (!controller.signal.aborted) this.profiles.set(result.profiles);
+    } catch {
+      if (!controller.signal.aborted) this.profiles.set({ insurance: { status: 'error' }, hc: { status: 'error' } });
+    } finally {
+      if (!controller.signal.aborted) {
+        this.profilesLoading.set(false);
+        this.profileRequest = undefined;
+      }
+    }
+  }
+
+  create(): void {
+    if (this.mode() !== 'create') this.resetPreview();
     this.selected.set(null);
     this.mode.set('create');
     this.error.set('');
@@ -44,6 +85,12 @@ export class PatientsComponent {
 
   resetPreview(): void {
     this.sequence++;
+    this.currentDni = '';
+    clearTimeout(this.profileTimer);
+    this.profileRequest?.abort();
+    this.profileRequest = undefined;
+    this.profiles.set(null);
+    this.profilesLoading.set(false);
     this.preview.set(null);
     this.previewMessage.set('');
     this.lookingUp.set(false);
@@ -57,9 +104,9 @@ export class PatientsComponent {
       || (this.lastLookup?.dni === dni && this.lastLookup.until > Date.now())) return;
     const seq = ++this.sequence;
     this.lookingUp.set(true);
-    this.previewMessage.set('Consultando identidad, seguro e historial clínico…');
+    this.previewMessage.set('Consultando nombres y apellidos…');
     try {
-      const response = await fetch('/api/v1/patients/preview', this.options('POST', { dni }));
+      const response = await fetch('/api/v1/patients/preview', this.options('POST', { dni, scope: 'identity' }));
       if (seq !== this.sequence) return;
       if (response.status === 401) { await this.returnToLogin(); return; }
       if (!response.ok) throw new Error();
@@ -75,7 +122,6 @@ export class PatientsComponent {
     } catch {
       if (seq === this.sequence) {
         this.previewMessage.set('No se pudo completar la consulta. Puedes reintentar o registrar los datos manualmente.');
-        this.preview.set({ identity: {}, profiles: { insurance: { status: 'error' }, hc: { status: 'error' } } });
       }
     } finally {
       if (seq === this.sequence) this.lookingUp.set(false);

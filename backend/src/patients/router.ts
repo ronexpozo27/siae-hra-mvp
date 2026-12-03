@@ -119,7 +119,13 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
   });
 
   router.post('/preview', async (request, response) => {
-    const dni = dniValue(body(request.body, ['dni']).dni);
+    const { dni: input, scope = 'all' } = body(request.body, ['dni', 'scope']);
+    const dni = dniValue(input);
+    if (scope === 'profiles') {
+      response.json({ profiles: await profiled(response, dni) });
+      return;
+    }
+    if (scope !== 'identity' && scope !== 'all') throw new PatientError(400, 'Alcance de consulta inválido.');
     const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome));
     auditOutcome(response, httpAuditOutcome(result.status, true));
     const payload = object(result.body);
@@ -133,7 +139,7 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
       ? issueProof(actor.id, identity, source) : undefined;
     response.json({
       identity: proof ? { identity, simulated, proof, source } : { status: result.status, error: payload?.error ?? 'Identidad no disponible.' },
-      profiles: await profiled(response, dni),
+      ...(scope === 'all' ? { profiles: await profiled(response, dni) } : {}),
     });
   });
 

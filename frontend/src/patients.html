@@ -75,14 +75,14 @@
     <h2>{{ selected() ? 'Editar registro' : 'Nuevo registro' }}</h2>
     <form (submit)="save($event)" (reset)="resetPreview()">
       <div class="users-fields">
-        <div><label for="patient-dni">DNI</label><input id="patient-dni" name="dni" #dni [value]="selected()?.dni ?? ''" (input)="resetPreview()" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" [readOnly]="!!selected()" required></div>
+        <div><label for="patient-dni">DNI</label><input id="patient-dni" name="dni" #dni [value]="selected()?.dni ?? ''" (input)="changeDni(dni.value)" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" [readOnly]="!!selected()" required></div>
         <div><label for="patient-names">Nombres</label><input id="patient-names" name="names" (input)="namesEdited.set(true)" [value]="selected()?.names ?? preview()?.identity?.identity?.names ?? ''" maxlength="160" required></div>
         <div><label for="patient-surnames">Apellidos</label><input id="patient-surnames" name="surnames" (input)="namesEdited.set(true)" [value]="selected()?.surnames ?? preview()?.identity?.identity?.surnames ?? ''" maxlength="160" required></div>
-        <div><label for="patient-birth">Fecha de nacimiento</label><input id="patient-birth" name="birthDate" type="date" [value]="selected()?.birthDate ?? preview()?.identity?.identity?.birthDate ?? ''" required></div>
+        <div><label for="patient-birth">Fecha de nacimiento</label><input id="patient-birth" name="birthDate" type="date" [value]="selected()?.birthDate ?? ''" required></div>
         <div><label for="patient-sex">Sexo</label><select id="patient-sex" name="sex" required>
           <option value="">Seleccionar</option>
           @for (option of ['F', 'M']; track option) {
-            <option [value]="option" [selected]="option === (selected()?.sex ?? preview()?.identity?.identity?.sex)">{{ option === 'F' ? 'Femenino' : 'Masculino' }}</option>
+            <option [value]="option" [selected]="option === selected()?.sex">{{ option === 'F' ? 'Femenino' : 'Masculino' }}</option>
           }
         </select></div>
         <div><label for="patient-phone">Teléfono (opcional)</label><input id="patient-phone" name="phone" type="tel" maxlength="24" [value]="selected()?.phone ?? ''"></div>
@@ -95,12 +95,17 @@
             @for (condition of conditions; track condition) { <option [value]="condition" [selected]="condition === patient.condition">{{ condition }}</option> }
           </select></div>
         }
-        @if (selected()?.profiles ?? preview()?.profiles; as profiles) {
-          <div><strong>Seguro simulado</strong><p>{{ insurance(profiles) }}</p></div>
-          <div><strong>Historial clínico simulado</strong><p>{{ history(profiles) }}</p>
-            @if (profiles.hc.status === 'available') { <div class="users-actions"><button type="button" class="secondary" (click)="showHistory(profiles)">Ver HC</button></div> }
-          </div>
-        }
+        @let profile = selected()?.profiles ?? profiles();
+        @let pending = profilesLoading() ? 'Consultando' : 'Pendiente de consulta';
+        <div><label for="patient-insurance">Seguro (simulado)</label>
+          <input id="patient-insurance" [value]="profile ? insurance(profile) : pending" readonly aria-live="polite">
+        </div>
+        <div><label for="patient-history">Historial clínico (simulado)</label>
+          <input id="patient-history" [value]="profile ? history(profile) : pending" readonly aria-live="polite">
+          @if (profile && profile.hc.status === 'available') {
+            <div class="users-actions"><button id="patient-history-open" type="button" class="secondary" (click)="showHistory(profile)">Ver historial</button></div>
+          }
+        </div>
       </div>
       @if (selected() || preview()?.identity?.identity) {
         <p>{{ nameOrigin(namesEdited() ? 'manual' : (selected()?.identitySource ?? preview()?.identity?.source)) }}.</p>
