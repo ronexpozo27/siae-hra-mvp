@@ -23,9 +23,15 @@ export type ClinicalHistory = {
   };
 };
 
+export type LabPanel = {
+  code: string;
+  date: string;
+  groups: { name: string; rows: { exam: string; result: string; unit: string }[] }[];
+};
+
 export type ServiceData = {
   hc: ClinicalHistory;
-  lab: { results: { date: string; exam: string; result: string; status: 'disponible' }[] };
+  lab: { results: { date: string; exam: string; result: string; status: 'disponible' }[]; panel?: LabPanel };
   img: { reports: { date: string; study: string; report: string }[] };
   insurance: { insurer: string };
 };

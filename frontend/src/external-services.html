@@ -7,7 +7,7 @@
     <button type="button" (click)="show('records')" [class.secondary]="view() !== 'records'" [disabled]="busy()">Gestionar registros</button>
   </div>
   @if (!clinicalHistory(result() ?? undefined)) {
-    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : 'Datos simulados para el MVP académico.' }}</p>
+    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : service === 'lab' ? 'Datos simulados de laboratorio. Sin validez clínica.' : 'Datos simulados para el MVP académico.' }}</p>
   }
   @switch (view()) {
     @case ('query') {
@@ -17,9 +17,11 @@
         <div class="users-actions"><button type="submit" [disabled]="busy()">Buscar</button></div>
       </form>
       @if (result(); as result) {
-        @if (service !== 'hc') { <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2> }
+        @if (service !== 'hc' && service !== 'lab') { <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2> }
         @if (clinicalHistory(result); as history) {
           <app-clinical-history [profile]="history" />
+        } @else if (labPanel(result); as panel) {
+          <app-lab-results [panel]="panel" />
         } @else if (result.available) {
           <div class="users-table">
             <table>
@@ -33,7 +35,7 @@
           </div>
         } @else { <p role="status">No disponible</p> }
       }
-      @if (service !== 'hc') { <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small> }
+      @if (service !== 'hc' && service !== 'lab') { <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small> }
     }
     @case ('recent') {
       <h2>Últimas 10 búsquedas realizadas</h2>
@@ -87,6 +89,7 @@
 </section>
 <dialog #editor class="external-editor" (cancel)="$event.preventDefault(); close()" aria-labelledby="external-title">
   @if (edited(); as edited) {
+    @if (service === 'lab') { <p class="notice">Datos simulados de laboratorio. Sin validez clínica.</p> }
     <h2 id="external-title">{{ edited.mode === 'read' ? 'Detalle' : edited.mode === 'create' ? 'Nuevo registro' : 'Editar registro' }}</h2>
     <form #editorForm (submit)="save($event)">
       @if (edited.type === 'record') {
@@ -104,6 +107,8 @@
         </div>
         @if (edited.mode === 'read' && clinicalHistory(edited.record); as history) {
           <app-clinical-history [profile]="history" />
+        } @else if (edited.mode === 'read' && labPanel(edited.record); as panel) {
+          <app-lab-results [panel]="panel" />
         } @else if (available()) {
           @for (row of entries(); track $index; let i = $index) {
             <div class="users-fields">

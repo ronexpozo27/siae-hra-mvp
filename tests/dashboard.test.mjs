@@ -43,6 +43,10 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       reviewCount: 3, medications: [{ date: '2020-01-01', name: 'Producto ficticio A' }],
       background: 'Antecedente ficticio de fractura antigua' },
   };
+  const labPanel = { code: 'LAB-SIM-011', date: '2025-05-12', groups: [
+    { name: 'Hemograma', rows: [{ exam: 'Hemoglobina', result: '13.1', unit: 'g/dL' }] },
+    { name: 'Examen de orina', rows: [{ exam: 'Color', result: 'Ámbar', unit: '' }] },
+  ] };
   const { app, closeDatabase } = createApp(undefined, async dni => {
     profileCalls.push(dni);
     if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
@@ -53,7 +57,9 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
     list: async () => [],
     query: async (service, dni) => service === 'hc' && dni === '00000001'
       ? { available: true, simulated: true, version: 1, data: clinicalHistory }
-      : { available: false, simulated: true, version: 1, data: null },
+      : service === 'lab' && dni === '00000011'
+        ? { available: true, simulated: true, version: 1, data: { panel: labPanel, results: [] } }
+        : { available: false, simulated: true, version: 1, data: null },
   });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
@@ -295,6 +301,16 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           const { data } = await ui.send('Page.captureScreenshot', { format: 'png' });
           await writeFile(resolve(screenshots, 'historial-clinico.png'), Buffer.from(data, 'base64'));
         }
+        await navigate('/laboratorio');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de Laboratorio');
+        await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = "00000011"; field.form.requestSubmit(); })()');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-lab-results"))'), 'panel sintético de Laboratorio');
+        const panel = await ui.evaluate('document.querySelector("app-lab-results").textContent');
+        for (const label of ['LAB-SIM-011', '2025-05-12', 'Hemograma', 'Hemoglobina', 'g/dL', 'Examen de orina']) {
+          assert.ok(panel.includes(label));
+        }
+        assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("Sin validez clínica")'), true);
+        assert.equal(await ui.evaluate('Boolean(document.querySelector(".external-panel small"))'), false);
       }
 
       await ui.evaluate('document.querySelector(".sidebar button").click()');

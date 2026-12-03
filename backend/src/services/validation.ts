@@ -31,12 +31,38 @@ function validClinicalSummary(input: unknown, listed: number): boolean {
     }) && text(background);
 }
 
+const labGroups = new Map([
+  ['Hemograma', 4], ['Bioquímica', 3], ['Perfil lipídico', 4], ['Coagulación', 2], ['Examen de orina', 5],
+]);
+
+function validLabPanel(value: unknown): boolean {
+  const panel = object(value);
+  if (!panel || Object.keys(panel).length !== 3 || typeof panel.code !== 'string'
+    || !/^LAB-SIM-(00[1-9]|0[1-9][0-9]|100)$/.test(panel.code) || !date(panel.date)
+    || !Array.isArray(panel.groups) || panel.groups.length !== labGroups.size) return false;
+  const seen = new Set<string>();
+  for (const item of panel.groups) {
+    const group = object(item);
+    if (!group || Object.keys(group).length !== 2 || typeof group.name !== 'string'
+      || seen.has(group.name) || !Array.isArray(group.rows) || group.rows.length !== labGroups.get(group.name)) return false;
+    seen.add(group.name);
+    for (const measure of group.rows) {
+      const row = object(measure);
+      if (!row || Object.keys(row).length !== 3 || !text(row.exam) || !text(row.result)
+        || typeof row.unit !== 'string' || row.unit.length > 40) return false;
+    }
+  }
+  return true;
+}
+
 export function parseProfile<S extends Service>(service: S, available: unknown, input: unknown, strict = false): ProfileInput<S> | undefined {
   if (available === false && input === null) return { available: false, data: null };
   const data = object(input);
   if (available !== true || !data) return;
   const detailed = service === 'hc' && !strict && Object.hasOwn(data, 'summary');
-  if (Object.keys(data).length !== (detailed ? 2 : 1)) return;
+  const labPanel = service === 'lab' && !strict && Object.hasOwn(data, 'panel');
+  if (Object.keys(data).length !== (detailed || labPanel ? 2 : 1)) return;
+  if (labPanel && !validLabPanel(data.panel)) return;
   const validText = (field: keyof typeof catalog, value: unknown) => typeof value === 'string'
     && (strict ? (catalog[field] as readonly string[]).includes(value) : !!value.trim() && value.length <= 160);
   if (service === 'insurance') {

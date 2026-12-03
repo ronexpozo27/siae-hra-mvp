@@ -227,6 +227,8 @@ datos. Los fallos de conexión o respuesta se muestran por separado.
 
 Historial clínico muestra el mismo perfil que **Ver historial** en Pacientes, con código sintético, grupo y Rh, alergias, revisiones, medicaciones ficticias y antecedentes. La consulta acepta cualquier DNI válido de ocho dígitos y utiliza exclusivamente el simulador. Los registros anteriores sin resumen ampliado siguen mostrando sus revisiones. Los datos carecen de validez clínica.
 
+Laboratorio consulta cualquier DNI válido y presenta los perfiles de catálogo en cinco tablas, identificados como datos sintéticos sin validez clínica. Los registros anteriores mantienen su formato y su gestión.
+
 Historial clínico, Laboratorio, Imágenes y Seguros ofrecen una consulta por
 DNI, las últimas diez consultas por servicio y la gestión de perfiles
 simulados. Los tres roles tienen acceso. El monolito usa la configuración

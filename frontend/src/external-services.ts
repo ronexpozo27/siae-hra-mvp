@@ -2,8 +2,9 @@ import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { modules } from '../../backend/src/access/modules';
-import { catalog, type ClinicalHistory, type Consultation, type Outcome, type Profile, type Service, type SimulatedRecord } from '../../backend/src/services/types';
+import { catalog, type ClinicalHistory, type LabPanel, type ServiceData, type Consultation, type Outcome, type Profile, type Service, type SimulatedRecord } from '../../backend/src/services/types';
 import { ClinicalHistoryComponent } from './clinical-history';
+import { LabResultsComponent } from './lab-results';
 import { SessionService } from './session.service';
 
 type Field = { key: string; label: string; options?: readonly string[]; date?: boolean };
@@ -28,7 +29,7 @@ type Edited = { type: 'record'; mode: 'read' | 'edit' | 'create'; record?: Simul
 
 @Component({
   templateUrl: './external-services.html',
-  imports: [DatePipe, ClinicalHistoryComponent],
+  imports: [DatePipe, ClinicalHistoryComponent, LabResultsComponent],
   styles: `.external-editor { width: min(760px, 95vw); max-height: 90vh; overflow: auto;
     border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; color: #163449; }
     .external-editor::backdrop { background: #16344966; }`,
@@ -56,6 +57,10 @@ export class ExternalServicesComponent {
 
   clinicalHistory(profile?: Profile): ClinicalHistory | null {
     return this.service === 'hc' && profile?.available ? profile.data as ClinicalHistory : null;
+  }
+
+  labPanel(profile?: Profile): LabPanel | undefined {
+    if (this.service === 'lab' && profile?.available) return (profile.data as ServiceData['lab']).panel;
   }
 
   rows(profile: Profile): Entry[] {
