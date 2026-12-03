@@ -57,6 +57,12 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       { exam: 'Glucosa', result: 'Negativo', unit: '' },
     ] },
   ] };
+  const imageReferences = {
+    '00000011': { code: 'IMG-SIM-001', dataset: 'organamnist', asset: 'organamnist-001.png' },
+    '00000012': { code: 'IMG-SIM-026', dataset: 'breastmnist', asset: 'breastmnist-001.png' },
+    '00000013': { code: 'IMG-SIM-051', dataset: 'pneumoniamnist', asset: 'pneumoniamnist-001.png' },
+    '00000014': { code: 'RM-SIM-001', dataset: 'figshare-brain-mri', asset: 'rm-sim-001.png' },
+  };
   const { app, closeDatabase } = createApp(undefined, async dni => {
     profileCalls.push(dni);
     if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
@@ -70,9 +76,9 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       ? { available: true, simulated: true, version: 1, data: clinicalHistory }
       : service === 'lab' && dni === '00000011'
         ? { available: true, simulated: true, version: 1, data: { panel: labPanel, results: [] } }
-        : service === 'img' && dni === '00000011'
+        : service === 'img' && imageReferences[dni]
           ? { available: true, simulated: true, version: 1, data: {
-            image: { code: 'IMG-SIM-001', dataset: 'organamnist', asset: 'organamnist-001.png' },
+            image: imageReferences[dni],
             reports: [{ date: '2025-05-12', study: 'Tomografía simulada', report: 'Informe ficticio A' }],
           } }
           : { available: false, simulated: true, version: 1, data: null },
@@ -330,10 +336,19 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("00000002")'), false);
         await navigate('/imagenes');
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de Imágenes');
-        await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = "00000011"; field.form.requestSubmit(); })()');
-        await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-image-study img")?.naturalWidth)'), 'PNG de referencia cargado');
-        const reference = await ui.evaluate('document.querySelector("app-image-study").textContent');
-        for (const label of ['IMG-SIM-001', 'OrganAMNIST', 'MedMNIST+', 'CC BY 4.0', 'No corresponde al DNI']) assert.ok(reference.includes(label));
+        for (const [dni, { code }] of Object.entries(imageReferences)) {
+          await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = '
+            + JSON.stringify(dni) + '; field.form.requestSubmit(); })()');
+          await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-image-study img")?.naturalWidth)'), 'PNG de referencia cargado');
+          const reference = await ui.evaluate('document.querySelector("app-image-study").textContent');
+          const source = dni === '00000014' ? 'Jun Cheng · Figshare' : 'MedMNIST+';
+          for (const label of [code, source, 'CC BY 4.0', 'No corresponde al DNI']) assert.ok(reference.includes(label));
+          await ui.evaluate('document.querySelector("app-image-study figure button").click()');
+          await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-image-study dialog[open] img")?.naturalWidth)'), 'imagen ampliada');
+          assert.ok(await ui.evaluate('document.querySelector("app-image-study dialog[open] img").getBoundingClientRect().width > 128'));
+          await ui.evaluate('document.querySelector("app-image-study dialog button").click()');
+          assert.equal(await ui.evaluate('Boolean(document.querySelector("app-image-study dialog[open]"))'), false);
+        }
       }
 
       await ui.evaluate('document.querySelector(".sidebar button").click()');

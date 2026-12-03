@@ -6,7 +6,7 @@ export const catalog = {
   type: ['Evaluación simulada', 'Control simulado', 'Seguimiento simulado'],
   exam: ['Hemograma simulado', 'Panel simulado de laboratorio'],
   result: ['Resultado ficticio A', 'Resultado ficticio B'],
-  study: ['Radiografía simulada', 'Ecografía simulada', 'Tomografía simulada'],
+  study: ['Radiografía simulada', 'Ecografía simulada', 'Tomografía simulada', 'Resonancia magnética simulada'],
   report: ['Informe ficticio A', 'Informe ficticio B', 'Ejemplo académico sin interpretación diagnóstica'],
 } as const;
 
@@ -31,7 +31,7 @@ export type LabPanel = {
 
 export type ImageReference = {
   code: string;
-  dataset: 'organamnist' | 'breastmnist' | 'pneumoniamnist';
+  dataset: 'organamnist' | 'breastmnist' | 'pneumoniamnist' | 'figshare-brain-mri';
   asset: string;
 };
 

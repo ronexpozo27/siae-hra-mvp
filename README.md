@@ -229,7 +229,7 @@ Historial clínico muestra el mismo perfil que **Ver historial** en Pacientes, c
 
 Laboratorio consulta cualquier DNI válido y presenta los perfiles de catálogo en cinco tablas, identificados como datos sintéticos sin validez clínica. Los registros anteriores de origen confirmado como automático reciben un panel LAB-SIM. Si se conserva un registro sin panel, la consulta identifica su formato anterior.
 
-Imágenes muestra informes simulados con referencias académicas MedMNIST+ cuando el perfil tiene una imagen asignada. El PNG se solicita a través del monolito con sesión y se mantiene la atribución CC BY 4.0. La imagen de referencia del catálogo no corresponde al DNI consultado y carece de validez clínica en el sistema.
+Imágenes muestra informes simulados con referencias académicas MedMNIST+ y Figshare cuando el perfil tiene una imagen asignada. El PNG se solicita a través del monolito con sesión y se mantiene la atribución CC BY 4.0. La imagen de referencia del catálogo no corresponde al DNI consultado y carece de validez clínica en el sistema.
 
 Historial clínico, Laboratorio, Imágenes y Seguros ofrecen una consulta por
 DNI, las últimas diez consultas por servicio y la gestión de perfiles

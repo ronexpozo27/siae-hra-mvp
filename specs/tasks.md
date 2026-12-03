@@ -49,7 +49,7 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Evidencia local: `npm.cmd run verify` pasó con 26 pruebas, lint, tipos, compilación y migraciones. Chrome verificó el autocompletado identificado como ficticio y la ausencia de Condición en el alta. La API verificó acceso de los tres roles, búsqueda y filtros, rechazo de DNI duplicado, condición inicial Internado, edición a En alta, acceso al HC y baja protegida por dependencias. Una prueba HTTP contra el simulador local confirmó que seguro e HC conservan el resultado por identificador opaco. Las pruebas también distinguieron la ausencia de datos de los fallos de conexión.
 
 ## T009 — Consultas externas
-- Imágenes: vista con PNG de referencia MedMNIST+, atribución y proxy autenticado. Carga y procedencia verificadas en Chrome usando datos ficticios.
+- Imágenes: vista con ampliación de PNG de referencia de MedMNIST+ y Figshare, atribución y proxy autenticado. Carga y procedencia verificadas en Chrome usando datos ficticios.
 - Mejora local de Laboratorio: panel sintético en cinco categorías con fecha, código, resultados y unidades. Se mantienen el CRUD, las diez consultas recientes y los tres roles.
 - Mejora local de Historial clínico: vista sintética compartida con Pacientes. Verificada la igualdad por REST antes y después de reiniciar Express y PostgreSQL del simulador.
 - [x] HC, laboratorio, imágenes, seguros; últimos 10 y CRUD simulado.
