@@ -90,6 +90,17 @@ test('T008: pacientes, permisos, procedencia e integridad', { timeout: 15000 }, 
     sessions.push(logged.cookie);
   }
 
+  assert.equal((await request(base + '/preview', 'POST', undefined, { dni: '00000001', scope: 'profiles' })).status, 401);
+  for (const cookie of sessions) {
+    const simulated = await request(base + '/preview', 'POST', cookie, { dni: '00000001', scope: 'profiles' });
+    assert.equal(simulated.status, 200);
+    assert.deepEqual(simulated.body, { profiles });
+  }
+  assert.equal((await request(base + '/preview', 'POST', sessions[0], { dni: '0000000x', scope: 'profiles' })).status, 400);
+  const identityOnly = await request(base + '/preview', 'POST', sessions[0], { dni: endpointDni, scope: 'identity' });
+  assert.equal(identityOnly.body.identity.source, 'endpoint');
+  assert.equal('profiles' in identityOnly.body, false);
+
   const preview = await request(base + '/preview', 'POST', sessions[0], { dni: '00000001' });
   assert.equal(preview.status, 200);
   assert.equal(preview.body.identity.simulated, true);

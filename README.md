@@ -165,7 +165,7 @@ de rol, contraseña o desactivación revocan las sesiones existentes.
 ## Consulta de identidad de T007
 
 El botón **Consultar DNI** de Pacientes usa `POST /api/v1/patients/preview`
-para consultar identidad, seguro e historial. `POST /api/v1/identity/lookup`
+para consultar nombres y apellidos. El formulario consulta Seguro e Historial simulados en paralelo al completar ocho dígitos, tras 300 ms de espera. `POST /api/v1/identity/lookup`
 también permite consultar la identidad con sesión y origen de confianza. En
 el modo Endpoint.pe, la respuesta de identidad contiene `dni`, `names` y
 `surnames`. El formulario exige nacimiento y sexo manuales, y guarda la
@@ -209,7 +209,7 @@ es único y se conserva al dar de baja un registro. El alta inicia en
 | --- | --- |
 | `GET /api/v1/patients` | Lista la primera página de pacientes. |
 | `POST /api/v1/patients/search` | Busca por nombre o DNI con `q`. Admite `severity`, `condition` y `page`. |
-| `POST /api/v1/patients/preview` | Consulta identidad, seguro e historial con un cuerpo `{"dni":"00000001"}`. |
+| `POST /api/v1/patients/preview` | Consulta por DNI con `scope: "profiles"` para Seguro e Historial o `scope: "identity"` para nombres y apellidos. Sin alcance explícito devuelve ambos. |
 | `POST /api/v1/patients` | Registra `dni`, `names`, `surnames`, `birthDate`, `sex`, `severity` y `phone` opcional. |
 | `GET /api/v1/patients/{id}` | Consulta el detalle e historial simulado cuando está disponible. |
 | `PATCH /api/v1/patients/{id}` | Edita los campos de registro salvo el DNI y permite actualizar `condition`. |

@@ -24,7 +24,7 @@ Agregar created_at/updated_at donde corresponda, índices de consulta, enums o C
 | GET/POST | /users, /patients, /prescriptions, /orders, /pharmacy-requests | listar/crear |
 | GET/PATCH/DELETE | /{resource}/{id} | detalle/edición/borrado lógico |
 | POST | /identity/lookup | DNI en body, identidad real o stub de pruebas |
-| POST | /patients/preview | identidad + seguro + HC, origen de cada dato |
+| POST | /patients/preview | DNI en el cuerpo. `scope: "identity"` para nombres y apellidos, `scope: "profiles"` para Seguro e Historial, o ambos por defecto. |
 | POST | /services/{hc|lab|img|insurance}/query | consulta por DNI en body |
 | GET | /services/{service}/consultations?limit=10 | últimas diez consultas visibles |
 | GET/POST | /services/{service}/records | gestión simulada |
