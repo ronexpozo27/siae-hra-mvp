@@ -1,5 +1,5 @@
 # Plan MVP — aplicación principal
-Angular + Express TypeScript en un contenedor Cloud Run; PostgreSQL y Redis administrados. Carpetas frontend/, backend/, database/, specs/, .github/workflows/. Repositorio independiente siae-hra. No contiene código del simulador. Las dos APIs reales se configuran exclusivamente en backend; A principal y B respaldo, nunca en paralelo. El demo specs/SIAE-HRA-admin.html es referencia visual y funcional, no código de producción.
+Angular + Express TypeScript en un contenedor Cloud Run; PostgreSQL y Redis administrados. Carpetas frontend/, backend/, database/, specs/, .github/workflows/. Repositorio independiente siae-hra. No contiene código del simulador. Endpoint.pe se configura en backend para uso privado. El proveedor secundario sigue pendiente. El demo specs/SIAE-HRA-admin.html es referencia visual y funcional, no código de producción.
 T006–T015 se ejecutan en local en `feat/mvp-final`, con un commit y pruebas locales por tarea. Se conservan el workflow de T003 y la protección de `main`. No se ejecutan pushes, PR ni GitHub Actions durante ese tramo. T015 prepara CD, Docker y despliegue. T016 incluye validación integral, publicación, PR final, CI/CD del monolito, merge protegido, despliegue y dominio HTTPS. El simulador se despliega manualmente mediante API-T007 y usa una URL Cloud Run autenticada. PostgreSQL puede compartir instancia con bases y usuarios separados. El monolito consume perfiles simulados mediante HTTP y reintenta operaciones con la misma clave de idempotencia.
 
 ## Modelo de datos lógico
@@ -38,7 +38,7 @@ Servicio remoto independiente: POST /mock/v1/{service}/query con subjectKey; POS
 
 ## Flujo de consistencia
 1. Validar DNI como string de 8 dígitos; autenticar y autorizar.
-2. Consultar A desde backend; solo ante fallo recuperable o respuesta incompleta consultar B una vez. Si ambas fallan, mostrar error y permitir reintento. No combinar respuestas ni enviar datos personales a mocks. Timeout inicial configurable de 4 segundos por proveedor; no reintentos automáticos adicionales.
+2. Consultar Endpoint.pe cuando el operador pulse Consultar DNI. Autocompletar nombres y apellidos con procedencia consultada; exigir nacimiento y sexo manuales. La edición de nombres o apellidos cambia su procedencia a manual. Compartir consultas en curso para el mismo DNI, con timeout configurable de cinco segundos y reintento explícito ante errores. El respaldo secuencial queda pendiente.
 3. Consultar seguro y HC en paralelo; respuesta parcial explícita si un servicio falla.
 4. Mock busca perfil por servicio y subjectKey. Si falta, genera candidato; inserta con UNIQUE y ON CONFLICT DO NOTHING; lee la fila ganadora. Guardar available=false también.
 5. Devolver perfil persistido; caché Redis opcional con clave de versión; invalidar al editar. No regenerar al eliminar caché. Eliminar último resultado mantiene perfil vacío/tombstone.
@@ -47,7 +47,7 @@ Servicio remoto independiente: POST /mock/v1/{service}/query con subjectKey; POS
 8. Órdenes y farmacia: registro local pendiente y reintentos manuales idempotentes (sin outbox obligatorio), estados pendiente/atendida/cancelada simulados. No envío real.
 
 ## Seguridad de pruebas
-Usar DNIs ficticios en CI y demo pública. Modo real deshabilitado por defecto; habilitar solo en entorno privado para titular autorizado. Separar perfil clínico ficticio de datos de identidad, marcar todos los resultados como simulados. Verificar contrato real, campos, límites y términos antes de usar API; no guardar respuestas completas innecesarias. Definir retención y purga antes de prueba real. Variables: DATABASE_URL, REDIS_URL, SESSION_SECRET, MOCK_HMAC_SECRET, IDENTITY_MODE, IDENTITY_A_BASE_URL, IDENTITY_A_TOKEN, IDENTITY_A_TIMEOUT_MS, IDENTITY_B_BASE_URL, IDENTITY_B_TOKEN, IDENTITY_B_TIMEOUT_MS, MOCK_BASE_URL, MOCK_INTERNAL_TOKEN. No poner valores reales en .env.example.
+Usar DNI ficticios en CI y demo pública. LIVE deshabilitado por defecto y habilitable solo en entorno privado autorizado. Separar perfil clínico ficticio de datos de identidad. Revisar contrato y términos antes de consultar y conservar solo los campos necesarios. Variables de Endpoint.pe: `ENDPOINT_API_URL`, `ENDPOINT_API_TOKEN` y `ENDPOINT_API_TIMEOUT_MS`, con `IDENTITY_MODE` e `IDENTITY_REAL_AUTHORIZED` para la activación local. Los secretos permanecen fuera de Git.
 
 ## Fases
 1. Inventario y base técnica. 2. Autenticación/RBAC/auditoría. 3. Identidad y simulación estable. 4. Pacientes y servicios. 5. Recetas, órdenes, farmacia. 6. UI, pruebas y despliegue privado.

@@ -1,6 +1,5 @@
-import { mbl } from './mbl';
-import { validDni, type Config, type Provider, type Result } from './provider';
-import { verifik } from './verifik';
+import { endpointProvider, type EndpointIdentity } from './endpoint';
+import { validDni, type Provider, type Result } from './provider';
 
 type Lookup = { status: number; body: object };
 type ObserveProvider = (provider: 'A' | 'B', outcome: Result['kind']) => void;
@@ -33,26 +32,53 @@ export function createIdentityLookup(a?: Provider, b?: Provider, simulated = fal
   };
 }
 
-function config(provider: 'A' | 'B', expected: string): Config | undefined {
-  const prefix = 'IDENTITY_' + provider;
-  const url = process.env[prefix + '_BASE_URL'];
-  const token = process.env[prefix + '_TOKEN'];
-  const timeout = Number(process.env[prefix + '_TIMEOUT_MS'] || 4000);
-  if (url !== expected || !token || /\s/.test(token) || !Number.isInteger(timeout) || timeout < 1 || timeout > 30000) return;
-  return { endpoint: new URL(url), token, timeout };
+export function createEndpointLookup(provider: Provider<EndpointIdentity>, simulated = false) {
+  const pending = new Map<string, ReturnType<typeof provider>>();
+  const errors: Record<Exclude<Result['kind'], 'found'>, [number, string]> = {
+    'not-found': [404, 'DNI no encontrado.'],
+    incomplete: [502, 'Endpoint.pe no devolvió los nombres y apellidos requeridos.'],
+    credentials: [503, 'Endpoint.pe rechazó las credenciales. Contacta al administrador.'],
+    credits: [503, 'Endpoint.pe no tiene créditos disponibles.'],
+    timeout: [504, 'Endpoint.pe no respondió a tiempo.'],
+    connection: [503, 'No se pudo conectar con Endpoint.pe.'],
+    transient: [503, 'Endpoint.pe está temporalmente indisponible.'],
+    rejected: [503, 'Endpoint.pe rechazó la consulta.'],
+  };
+  return async (input: unknown, observe?: ObserveProvider): Promise<Lookup> => {
+    if (!validDni(input)) return { status: 400, body: { error: 'El DNI debe tener ocho dígitos.' } };
+    let operation = pending.get(input);
+    if (!operation) {
+      operation = provider(input).finally(() => pending.delete(input));
+      pending.set(input, operation);
+    }
+    const result = await operation;
+    observe?.('A', result.kind);
+    if (result.kind === 'found') {
+      const { dni, names, surnames } = result.identity;
+      return { status: 200, body: { identity: { dni, names, surnames }, provider: 'endpoint', simulated } };
+    }
+    const [status, error] = errors[result.kind];
+    return { status, body: { error } };
+  };
 }
 
 export function configuredIdentityLookup() {
+  const privateRuntime = process.env.NODE_ENV !== 'production' && !process.env.K_SERVICE;
+  if (process.env.IDENTITY_MODE === 'endpoint-stub' && privateRuntime) {
+    return createEndpointLookup(async dni => dni === '00000001'
+      ? { kind: 'found', identity: { dni, names: 'Persona Ficticia', surnames: 'Ejemplo Prueba', source: 'RENIEC' } }
+      : { kind: 'not-found' }, true);
+  }
+  if (process.env.IDENTITY_MODE === 'endpoint-live' && process.env.IDENTITY_REAL_AUTHORIZED === 'true'
+    && privateRuntime && process.env.CI !== 'true') {
+    const provider = endpointProvider();
+    if (provider) return createEndpointLookup(provider);
+  }
   if (process.env.IDENTITY_MODE === 'stub' && process.env.NODE_ENV !== 'production') {
     const fixture: Provider = async dni => dni === '00000001' || dni === '00000002'
       ? { kind: 'found', identity: { dni, names: 'Persona Ficticia', surnames: 'Ejemplo de desarrollo', birthDate: '1990-01-01', sex: 'F' } }
       : { kind: 'not-found' };
     return createIdentityLookup(fixture, fixture, true);
-  }
-  if (process.env.IDENTITY_MODE === 'real' && process.env.IDENTITY_REAL_AUTHORIZED === 'true') {
-    const a = config('A', 'https://api.verifik.co/v3/pe/cedula/extra');
-    const b = config('B', 'https://mblapirest.com/api/v1/dni/plus');
-    if (a && b) return createIdentityLookup(verifik(a), mbl(b));
   }
   return createIdentityLookup();
 }

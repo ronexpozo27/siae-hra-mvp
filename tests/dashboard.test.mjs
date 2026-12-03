@@ -30,7 +30,7 @@ const scenarios = [
 
 test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000 }, async context => {
   process.env.SESSION_SECRET = randomBytes(32).toString('hex');
-  process.env.IDENTITY_MODE = 'stub';
+  process.env.IDENTITY_MODE = 'endpoint-stub';
   delete process.env.APP_ORIGIN;
   delete process.env.SESSION_TTL_SECONDS;
   const pool = createDatabasePool();
@@ -229,9 +229,15 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
             dni.dispatchEvent(new Event('input', { bubbles: true }));
           })()
         `);
+        await waitFor(() => ui.evaluate('document.querySelector("#patient-lookup")?.disabled === false'), 'botón Consultar DNI');
+        await ui.evaluate('document.querySelector("#patient-lookup").click()');
         await waitFor(() => ui.evaluate(
-          'Boolean(document.querySelector("#patient-names")?.value && document.querySelector("#patient-sex")?.value) && document.querySelector(".patients-panel").textContent.includes("Identidad sin verificar")',
+          'Boolean(document.querySelector("#patient-names")?.value && document.querySelector("#patient-surnames")?.value) && document.querySelector(".patients-panel").textContent.includes("Identidad sin verificar")',
         ), 'autocompletado identificado como ficticio');
+        assert.equal(await ui.evaluate(`['#patient-birth', '#patient-sex'].every(selector => {
+          const field = document.querySelector(selector);
+          return field.required && !field.value;
+        })`), true);
         await ui.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
         assert.ok(await ui.evaluate(
           'document.documentElement.scrollWidth === innerWidth && document.querySelector(".sidebar nav").scrollWidth > innerWidth',

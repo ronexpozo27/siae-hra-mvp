@@ -60,7 +60,11 @@
         <div><dt>Seguro simulado</dt><dd>{{ insurance(patient.profiles) }}</dd></div>
         <div><dt>Historial clínico simulado</dt><dd>{{ history(patient.profiles) }}</dd></div>
       </dl>
-      @if (patient.identitySource === 'stub') { <p class="notice">Datos ficticios del stub. Identidad sin verificar.</p> }
+      <p>{{ nameOrigin(patient.identitySource) }}.
+        @if (patient.identitySource !== 'stub' && patient.identitySource !== 'A' && patient.identitySource !== 'B') {
+          Fecha de nacimiento y sexo de ingreso manual.
+        }
+      </p>
       <div class="users-actions">
         @if (patient.profiles.hc.status === 'available') { <button type="button" class="secondary" (click)="showHistory(patient.profiles)">Ver HC</button> }
         <button type="button" (click)="inspect(patient.id, 'edit')" [disabled]="busy()">Editar</button>
@@ -71,9 +75,9 @@
     <h2>{{ selected() ? 'Editar registro' : 'Nuevo registro' }}</h2>
     <form (submit)="save($event)" (reset)="resetPreview()">
       <div class="users-fields">
-        <div><label for="patient-dni">DNI</label><input id="patient-dni" name="dni" #dni [value]="selected()?.dni ?? ''" (input)="lookup(dni.value)" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" [readOnly]="!!selected()" required></div>
-        <div><label for="patient-names">Nombres</label><input id="patient-names" name="names" [value]="selected()?.names ?? preview()?.identity?.identity?.names ?? ''" maxlength="160" required></div>
-        <div><label for="patient-surnames">Apellidos</label><input id="patient-surnames" name="surnames" [value]="selected()?.surnames ?? preview()?.identity?.identity?.surnames ?? ''" maxlength="160" required></div>
+        <div><label for="patient-dni">DNI</label><input id="patient-dni" name="dni" #dni [value]="selected()?.dni ?? ''" (input)="resetPreview()" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" [readOnly]="!!selected()" required></div>
+        <div><label for="patient-names">Nombres</label><input id="patient-names" name="names" (input)="namesEdited.set(true)" [value]="selected()?.names ?? preview()?.identity?.identity?.names ?? ''" maxlength="160" required></div>
+        <div><label for="patient-surnames">Apellidos</label><input id="patient-surnames" name="surnames" (input)="namesEdited.set(true)" [value]="selected()?.surnames ?? preview()?.identity?.identity?.surnames ?? ''" maxlength="160" required></div>
         <div><label for="patient-birth">Fecha de nacimiento</label><input id="patient-birth" name="birthDate" type="date" [value]="selected()?.birthDate ?? preview()?.identity?.identity?.birthDate ?? ''" required></div>
         <div><label for="patient-sex">Sexo</label><select id="patient-sex" name="sex" required>
           <option value="">Seleccionar</option>
@@ -98,12 +102,17 @@
           </div>
         }
       </div>
-      @if (previewMessage()) { <p role="status">{{ previewMessage() }}</p> }
+      @if (selected() || preview()?.identity?.identity) {
+        <p>{{ nameOrigin(namesEdited() ? 'manual' : (selected()?.identitySource ?? preview()?.identity?.source)) }}.</p>
+      }
+      @if (previewMessage() && !(namesEdited() && preview()?.identity?.proof)) {
+        <p role="status">{{ previewMessage() }}</p>
+      }
       <div class="users-actions">
-        <button type="submit" [disabled]="busy()">{{ selected() ? 'Guardar cambios' : 'Guardar registro' }}</button>
+        <button type="submit" [disabled]="busy() || lookingUp()">{{ selected() ? 'Guardar cambios' : 'Guardar registro' }}</button>
         @if (!selected()) {
           <button type="reset" class="secondary" [disabled]="busy()">Limpiar</button>
-          <button type="button" class="secondary" (click)="lookup(dni.value)" [disabled]="busy() || dni.value.length !== 8">Consultar DNI</button>
+          <button id="patient-lookup" type="button" class="secondary" (click)="lookup(dni.value)" [disabled]="busy() || lookingUp() || dni.value.length !== 8">Consultar DNI</button>
         }
       </div>
     </form>

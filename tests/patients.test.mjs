@@ -3,7 +3,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { createApp } from '../dist/backend/server.js';
-import { configuredIdentityLookup } from '../dist/backend/identity/lookup.js';
+import { configuredIdentityLookup, createEndpointLookup } from '../dist/backend/identity/lookup.js';
 import { createPatientProfiles } from '../dist/backend/patients/profiles.js';
 import { createDatabasePool } from '../dist/backend/infrastructure.js';
 import { hashPassword } from '../dist/backend/auth/passwords.js';
@@ -44,7 +44,12 @@ test('T008: pacientes, permisos, procedencia e integridad', { timeout: 15000 }, 
   delete process.env.APP_ORIGIN;
   delete process.env.SESSION_TTL_SECONDS;
   const profiles = { insurance: { status: 'absent' }, hc: { status: 'available', data: { attentions: [{ date: '2025-01-01', type: 'Control simulado' }] } } };
-  const { app, closeDatabase } = createApp(configuredIdentityLookup(), async () => profiles);
+  const endpointDni = '09' + String(randomBytes(4).readUInt32BE() % 1000000).padStart(6, '0');
+  const legacy = configuredIdentityLookup();
+  const endpoint = createEndpointLookup(async dni => ({ kind: 'found', identity: {
+    dni, names: 'Persona Ficticia', surnames: 'Rama Ejemplo', source: 'RENIEC',
+  } }));
+  const { app, closeDatabase } = createApp((dni, observe) => (dni === endpointDni ? endpoint : legacy)(dni, observe), async () => profiles);
   const pool = createDatabasePool();
   const prefix = 't008-' + randomBytes(8).toString('hex');
   const password = randomBytes(16).toString('hex');
@@ -125,4 +130,24 @@ test('T008: pacientes, permisos, procedencia e integridad', { timeout: 15000 }, 
   assert.equal((await request(path, 'DELETE', sessions[0])).status, 204);
   assert.equal((await request(path, 'GET', sessions[1])).status, 404);
   assert.equal((await request(base, 'POST', sessions[1], input)).status, 409);
+
+  const partial = (await request(base + '/preview', 'POST', sessions[0], { dni: endpointDni })).body;
+  assert.deepEqual(Object.keys(partial.identity.identity).sort(), ['dni', 'names', 'surnames']);
+  assert.equal(partial.identity.source, 'endpoint');
+  assert.deepEqual(partial.profiles, profiles);
+  const entry = { ...partial.identity.identity, identityProof: partial.identity.proof, severity: 'Leve' };
+  assert.equal((await request(base, 'POST', sessions[0], entry)).status, 400);
+  const assisted = await request(base, 'POST', sessions[0], { ...entry, birthDate: '2000-01-01', sex: 'F' });
+  assert.equal(assisted.status, 201);
+  const saved = assisted.body.patient;
+  ids.push(saved.id);
+  assert.equal(saved.identitySource, 'endpoint');
+  assert.equal(saved.verifiedAt, null);
+  const assistedPath = base + '/' + saved.id;
+  const demographics = (await request(assistedPath, 'PATCH', sessions[1], { sex: 'M' })).body.patient;
+  assert.equal(demographics.identitySource, 'endpoint');
+  await request(assistedPath, 'PATCH', sessions[1], { surnames: 'Modificación Ficticia' });
+  const reread = (await request(assistedPath, 'GET', sessions[1])).body.patient;
+  assert.equal(reread.identitySource, 'manual');
+  assert.equal(reread.sex, 'M');
 });
