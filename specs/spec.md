@@ -24,7 +24,7 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 
 **Requisito:** Endpoint.pe es el proveedor principal. Consultar desde el backend al pulsar **Consultar DNI** en Pacientes, con DNI válido y autorización para uso privado. Autocompletar nombres y apellidos y registrar su procedencia. Fecha de nacimiento y sexo son campos manuales obligatorios. Si los nombres o apellidos se editan manualmente, su procedencia pasa a manual. Manejar la inexistencia del DNI, credenciales inválidas, créditos agotados, tiempo de espera, fallos de red y respuestas incompletas sin inventar datos. Compartir consultas simultáneas al mismo DNI y reutilizar el resultado en el formulario. Mantener los secretos en backend y registrar únicamente metadatos de auditoría con referencia pseudonimizada. ApiPeruDev es el proveedor secundario y también puede elegirse directamente.
 
-**Aceptación:** Los stubs verifican validación previa, campos consultados y manuales, procedencia persistente, deduplicación y errores controlados. El titular valida Endpoint.pe desde Pacientes con sus datos autorizados en un entorno privado, tras confirmar las condiciones del proveedor. El modo LIVE queda deshabilitado por defecto y fuera de ese entorno. ApiPeruDev se selecciona directamente o responde como respaldo secuencial de Endpoint.pe ante fallos recuperables. La caché y auditoría distinguen el proveedor efectivo. Queda pendiente validar ApiPeruDev en un entorno privado autorizado.
+**Aceptación:** Los stubs verifican validación previa, campos consultados y manuales, procedencia persistente, deduplicación y errores controlados. El titular confirmó las consultas LIVE directas de Endpoint.pe y ApiPeruDev desde Registrar paciente en un entorno privado autorizado. El modo LIVE queda deshabilitado por defecto y fuera de ese entorno. ApiPeruDev se selecciona directamente o responde como respaldo secuencial de Endpoint.pe ante fallos recuperables. La caché y auditoría distinguen el proveedor efectivo. El respaldo automático se verifica con stubs.
 
 ## SPEC-05 — Pacientes
 
@@ -118,4 +118,4 @@ Fuente: specs/SIAE-HRA-admin.html (copia íntegra del demo v8-corregido) y ampli
 - Angular/Express/PostgreSQL/Redis; conservar arquitectura monolítica modular.
 - Persistencia estable para todos los simuladores, no solo HC y seguros.
 - CRUD del demo se conserva para datos ficticios; en producción clínica se requiere redefinir permisos de prescripción y retención.
-- Endpoint.pe es el proveedor principal. ApiPeruDev es el respaldo. Su validación LIVE sigue pendiente.
+- Endpoint.pe es el proveedor principal. ApiPeruDev es el respaldo. Ambos proveedores fueron validados mediante selección directa en un entorno privado.

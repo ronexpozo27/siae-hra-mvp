@@ -1,5 +1,5 @@
 # siae-hra
-MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. El titular validó Endpoint.pe en privado; la validación LIVE del respaldo ApiPeruDev sigue pendiente.
+MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. El titular validó Endpoint.pe y ApiPeruDev desde Registrar paciente en un entorno privado.
 
 Endpoint.pe consulta nombres y apellidos. Fecha de nacimiento y sexo son manuales. Las simulaciones son persistentes por sujeto y servicio.
 
@@ -173,7 +173,7 @@ procedencia de los nombres. Los errores explican la causa sin reproducir el
 cuerpo de la respuesta del proveedor.
 
 El selector consulta Endpoint.pe por defecto o ApiPeruDev directamente. Solo el principal
-usa respaldo, limitado a fallos recuperables y a 12 segundos totales por consulta. Los
+usa respaldo, limitado a fallos recuperables como timeout, conexión, HTTP 429, créditos agotados y HTTP 5xx. No se activa ante DNI inválido o ausencia definitiva. La consulta completa tiene un límite de 12 segundos. Los
 resultados se separan en Redis por proveedor efectivo, con una referencia HMAC del DNI
 y una vigencia de cinco minutos. Auditoría registra cada intento, su resultado y si
 se obtuvo desde caché o mediante respaldo, sin incluir datos personales en el evento.
@@ -184,7 +184,7 @@ incluye la consulta DNI, que consume una consulta del plan al llegar al proveedo
 Agrega el token solo a `.env` local como `APIPERU_API_TOKEN`, junto con
 `APIPERU_API_URL=https://api.apiperu.dev/dni` y `APIPERU_API_TIMEOUT_MS=5000`.
 Para una prueba privada expresamente autorizada, configura `APIPERU_ENABLED=true`
-y selecciona ApiPeruDev en el formulario.
+y selecciona **ApiPeruDev — Secundario** en el formulario. El cambio de selector no inicia una consulta. La selección directa no llama a Endpoint.pe ni aplica respaldo inverso.
 
 Para la prueba LIVE privada, revisa los [términos de Endpoint.pe](https://endpoint.pe/terms)
 y agrega a `.env` local `ENDPOINT_API_URL=https://api.endpoint.pe/v1/dni/`,
