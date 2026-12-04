@@ -1,16 +1,23 @@
+import { apiPeruProvider } from './apiperu';
+import { createProviderLookup, type ProviderSelection, type ProviderTrace } from './selection';
 import { endpointProvider, type EndpointIdentity } from './endpoint';
 import { validDni, type Provider, type Result } from './provider';
 
 type Lookup = { status: number; body: object };
 type ObserveProvider = (provider: 'A' | 'B', outcome: Result['kind']) => void;
+export type LookupSelection = { provider: ProviderSelection; observe?: (trace: ProviderTrace) => void };
 
 export function createIdentityLookup(a?: Provider, b?: Provider, simulated = false) {
   function audit(provider: 'A' | 'B', result: Result): void {
     console.info(JSON.stringify({ event: 'identity.lookup', provider, fallback: provider === 'B', outcome: result.kind, simulated }));
   }
 
-  return async (input: unknown, observe?: ObserveProvider): Promise<Lookup> => {
+  return async (input: unknown, observe?: ObserveProvider, selection?: LookupSelection): Promise<Lookup> => {
     if (!validDni(input)) return { status: 400, body: { error: 'El DNI debe tener ocho dígitos.' } };
+    if (selection?.provider === 'apiperu') {
+      selection.observe?.({ selected: 'apiperu', attempted: 'apiperu', outcome: 'unconfigured', cached: false, fallback: false });
+      return { status: 503, body: { error: 'ApiPeruDev no está configurado o habilitado.' } };
+    }
     const unavailable = { status: 503, body: { error: 'Consulta de identidad no disponible.' } };
     if (!a || !b) return unavailable;
 
@@ -35,6 +42,7 @@ export function createIdentityLookup(a?: Provider, b?: Provider, simulated = fal
 export function createEndpointLookup(provider: Provider<EndpointIdentity>, simulated = false) {
   const pending = new Map<string, ReturnType<typeof provider>>();
   const errors: Record<Exclude<Result['kind'], 'found'>, [number, string]> = {
+    unconfigured: [503, 'Endpoint.pe no está configurado o habilitado.'],
     'not-found': [404, 'DNI no encontrado.'],
     incomplete: [502, 'Endpoint.pe no devolvió los nombres y apellidos requeridos.'],
     credentials: [503, 'Endpoint.pe rechazó las credenciales. Contacta al administrador.'],
@@ -62,17 +70,21 @@ export function createEndpointLookup(provider: Provider<EndpointIdentity>, simul
   };
 }
 
+export function authorizedPrivateDeployment(): boolean {
+  return process.env.NODE_ENV === 'production' && Boolean(process.env.K_SERVICE)
+    && process.env.IDENTITY_PRIVATE_DEPLOYMENT === 'true';
+}
+
 export function configuredIdentityLookup() {
   const privateRuntime = process.env.NODE_ENV !== 'production' && !process.env.K_SERVICE;
   if (process.env.IDENTITY_MODE === 'endpoint-stub' && privateRuntime) {
-    return createEndpointLookup(async dni => dni === '00000001'
+    return createProviderLookup(async dni => dni === '00000001'
       ? { kind: 'found', identity: { dni, names: 'Persona Ficticia', surnames: 'Ejemplo Prueba', source: 'RENIEC' } }
-      : { kind: 'not-found' }, true);
+      : { kind: 'not-found' }, undefined, true);
   }
   if (process.env.IDENTITY_MODE === 'endpoint-live' && process.env.IDENTITY_REAL_AUTHORIZED === 'true'
-    && privateRuntime && process.env.CI !== 'true') {
-    const provider = endpointProvider();
-    if (provider) return createEndpointLookup(provider);
+    && (privateRuntime || authorizedPrivateDeployment()) && process.env.CI !== 'true') {
+    return createProviderLookup(endpointProvider(), apiPeruProvider());
   }
   if (process.env.IDENTITY_MODE === 'stub' && process.env.NODE_ENV !== 'production') {
     const fixture: Provider = async dni => dni === '00000001' || dni === '00000002'
@@ -80,5 +92,5 @@ export function configuredIdentityLookup() {
       : { kind: 'not-found' };
     return createIdentityLookup(fixture, fixture, true);
   }
-  return createIdentityLookup();
+  return createProviderLookup();
 }

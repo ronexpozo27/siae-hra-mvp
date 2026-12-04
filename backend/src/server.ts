@@ -6,7 +6,7 @@ import { createSessions } from './auth/session';
 import { authorizeModule, authorizeRole } from './access/authorize';
 import { modules } from './access/modules';
 import { usersRouter } from './users/router';
-import { configuredIdentityLookup } from './identity/lookup';
+import { authorizedPrivateDeployment, configuredIdentityLookup } from './identity/lookup';
 import { identityRouter } from './identity/router';
 import { patientsRouter } from './patients/router';
 import { createPatientProfiles } from './patients/profiles';
@@ -90,7 +90,7 @@ export function createApp(lookup = configuredIdentityLookup(), profiles = create
 if (require.main === module) {
   const { app } = createApp();
   const port = Number(process.env.PORT ?? 3000);
-  const host = process.env.IDENTITY_MODE === 'endpoint-live' ? '127.0.0.1' : undefined;
+  const host = process.env.IDENTITY_MODE === 'endpoint-live' && !authorizedPrivateDeployment() ? '127.0.0.1' : undefined;
   app.listen({ port, host }, () => {
     console.log(`SIAE-HRA escucha en el puerto ${port}`);
   });

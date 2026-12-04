@@ -79,8 +79,24 @@
     <form (submit)="save($event)" (reset)="resetPreview()">
       <div class="users-fields">
         <div><label for="patient-dni">DNI</label><input id="patient-dni" name="dni" #dni [value]="selected()?.dni ?? ''" (input)="changeDni(dni.value)" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" [readOnly]="!!selected()" required></div>
-        <div><label for="patient-names">Nombres</label><input id="patient-names" name="names" (input)="namesEdited.set(true)" [value]="selected()?.names ?? preview()?.identity?.identity?.names ?? ''" maxlength="160" required></div>
-        <div><label for="patient-surnames">Apellidos</label><input id="patient-surnames" name="surnames" (input)="namesEdited.set(true)" [value]="selected()?.surnames ?? preview()?.identity?.identity?.surnames ?? ''" maxlength="160" required></div>
+        @if (!selected()) {
+          <div>
+            <label for="patient-identity-provider"><app-icon name="database" /> Proveedor de consulta de identidad</label>
+            <select id="patient-identity-provider" #provider [value]="identityProvider()" (change)="selectIdentityProvider(provider.value)" aria-describedby="patient-provider-help">
+              <option value="endpoint">Endpoint.pe — Principal</option>
+              <option value="apiperu">ApiPeruDev — Secundario</option>
+            </select>
+            <p id="patient-provider-help">{{ identityProvider() === 'endpoint'
+              ? 'Consulta principal. ApiPeruDev puede responder si se produce un fallo recuperable.'
+              : 'Consulta directa a ApiPeruDev, si está habilitado.' }}</p>
+            <div class="users-actions">
+              <button id="patient-lookup" type="button" class="secondary" (click)="lookup(dni.value)"
+                [disabled]="busy() || lookingUp() || !dni.value || dni.validity.patternMismatch"><app-icon name="search" /> Consultar DNI</button>
+            </div>
+          </div>
+        }
+        <div><label for="patient-names">Nombres</label><input id="patient-names" name="names" #names (input)="editName('names', names.value)" [value]="selected()?.names ?? draftNames()" maxlength="160" required></div>
+        <div><label for="patient-surnames">Apellidos</label><input id="patient-surnames" name="surnames" #surnames (input)="editName('surnames', surnames.value)" [value]="selected()?.surnames ?? draftSurnames()" maxlength="160" required></div>
         <div><label for="patient-birth">Fecha de nacimiento</label><input id="patient-birth" name="birthDate" type="date" [value]="selected()?.birthDate ?? ''" required></div>
         <div><label for="patient-sex">Sexo</label><select id="patient-sex" name="sex" required>
           <option value="">Seleccionar</option>
@@ -114,17 +130,26 @@
           }
         </div>
       </div>
-      @if (selected() || preview()?.identity?.identity) {
-        <p>{{ nameOrigin(namesEdited() ? 'manual' : (selected()?.identitySource ?? preview()?.identity?.source)) }}.</p>
+      <p>{{ nameOrigin(namesEdited() ? 'manual' : (selected()?.identitySource ?? preview()?.identity?.source)) }}
+        @if (!namesEdited() && preview()?.identity?.fallback && preview()?.identity?.proof) { — respaldo automático }
+      </p>
+      @if (preview()?.identity; as lookupResult) {
+        @if (lookupResult.provider === 'endpoint' || lookupResult.provider === 'apiperu') {
+          <p>{{ lookupResult.proof ? 'Proveedor que respondió' : 'Proveedor consultado' }}:
+            {{ lookupResult.provider === 'endpoint' ? 'Endpoint.pe' : 'ApiPeruDev' }}
+            @if (lookupResult.cached) { · Caché }
+            @else if (lookupResult.proof && !lookupResult.simulated) { · Consulta al proveedor }
+            @if (lookupResult.fallback) { · Respaldo automático }
+          </p>
+        }
       }
-      @if (previewMessage() && !(namesEdited() && preview()?.identity?.proof)) {
+      @if (previewMessage()) {
         <p role="status">{{ previewMessage() }}</p>
       }
       <div class="users-actions">
         <button type="submit" [disabled]="busy() || lookingUp()"><app-icon name="save" /> {{ selected() ? 'Guardar cambios' : 'Guardar registro' }}</button>
         @if (!selected()) {
           <button type="reset" class="secondary" [disabled]="busy()"><app-icon name="clear" /> Limpiar</button>
-          <button id="patient-lookup" type="button" class="secondary" (click)="lookup(dni.value)" [disabled]="busy() || lookingUp() || dni.value.length !== 8"><app-icon name="search" /> Consultar DNI</button>
         }
       </div>
     </form>

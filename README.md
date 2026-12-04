@@ -1,5 +1,5 @@
 # siae-hra
-MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. El titular validó Endpoint.pe en privado; el proveedor de respaldo sigue pendiente.
+MVP académico. Repositorio y despliegue independientes. Leer AGENTS.md y specs/spec.md, plan.md, tasks.md, contract.md. Demo aprobado: specs/SIAE-HRA-admin.html. El titular validó Endpoint.pe en privado; la validación LIVE del respaldo ApiPeruDev sigue pendiente.
 
 Endpoint.pe consulta nombres y apellidos. Fecha de nacimiento y sexo son manuales. Las simulaciones son persistentes por sujeto y servicio.
 
@@ -170,7 +170,21 @@ también permite consultar la identidad con sesión y origen de confianza. En
 el modo Endpoint.pe, la respuesta de identidad contiene `dni`, `names` y
 `surnames`. El formulario exige nacimiento y sexo manuales, y guarda la
 procedencia de los nombres. Los errores explican la causa sin reproducir el
-cuerpo de la respuesta del proveedor. El proveedor secundario sigue pendiente.
+cuerpo de la respuesta del proveedor.
+
+El selector consulta Endpoint.pe por defecto o ApiPeruDev directamente. Solo el principal
+usa respaldo, limitado a fallos recuperables y a 12 segundos totales por consulta. Los
+resultados se separan en Redis por proveedor efectivo, con una referencia HMAC del DNI
+y una vigencia de cinco minutos. Auditoría registra cada intento, su resultado y si
+se obtuvo desde caché o mediante respaldo, sin incluir datos personales en el evento.
+
+Para ApiPeruDev, revisa sus [condiciones](https://apiperu.dev/terms/) y genera el token
+en **Api Tokens** de tu panel. El [plan gratuito](https://docs.apiperu.dev/referencia/consultar-dni/)
+incluye la consulta DNI, que consume una consulta del plan al llegar al proveedor.
+Agrega el token solo a `.env` local como `APIPERU_API_TOKEN`, junto con
+`APIPERU_API_URL=https://api.apiperu.dev/dni` y `APIPERU_API_TIMEOUT_MS=5000`.
+Para una prueba privada expresamente autorizada, configura `APIPERU_ENABLED=true`
+y selecciona ApiPeruDev en el formulario.
 
 Para la prueba LIVE privada, revisa los [términos de Endpoint.pe](https://endpoint.pe/terms)
 y agrega a `.env` local `ENDPOINT_API_URL=https://api.endpoint.pe/v1/dni/`,
@@ -196,8 +210,9 @@ try {
 Abre `http://127.0.0.1:3000/pacientes`, inicia sesión y pulsa **Consultar DNI**
 con tu DNI autorizado. Comprueba el autocompletado y que nacimiento y sexo
 sigan vacíos. Para probar la consulta basta con revisar el formulario.
-El modo LIVE escucha únicamente en loopback y queda inactivo en producción
-y en Cloud Run.
+El modo LIVE local escucha únicamente en loopback. Un futuro entorno de Cloud Run privado
+con acceso restringido por IAM requiere además `IDENTITY_PRIVATE_DEPLOYMENT=true`.
+Los entornos públicos conservan las opciones LIVE deshabilitadas.
 
 ## Gestión de pacientes de T008
 

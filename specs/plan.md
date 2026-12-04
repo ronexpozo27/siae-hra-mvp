@@ -38,7 +38,7 @@ Servicio remoto independiente: POST /mock/v1/{service}/query con subjectKey; POS
 
 ## Flujo de consistencia
 1. Validar DNI como string de 8 dígitos; autenticar y autorizar.
-2. Consultar Endpoint.pe cuando el operador pulse Consultar DNI. Autocompletar nombres y apellidos con procedencia consultada; exigir nacimiento y sexo manuales. La edición de nombres o apellidos cambia su procedencia a manual. Compartir consultas en curso para el mismo DNI, con timeout configurable de cinco segundos y reintento explícito ante errores. El respaldo secuencial queda pendiente.
+2. Consultar Endpoint.pe cuando el operador pulse Consultar DNI. Autocompletar nombres y apellidos con procedencia consultada; exigir nacimiento y sexo manuales. La edición de nombres o apellidos cambia su procedencia a manual. Compartir consultas en curso para el mismo DNI, con timeout configurable de cinco segundos y reintento explícito ante errores. ApiPeruDev se puede seleccionar directamente y funciona como respaldo secuencial de Endpoint.pe ante fallos recuperables. Redis y las solicitudes simultáneas se separan por proveedor. Presupuesto global de 12 segundos.
 3. Consultar seguro y HC en paralelo; respuesta parcial explícita si un servicio falla.
 4. Mock busca perfil por servicio y subjectKey. Si falta, genera candidato; inserta con UNIQUE y ON CONFLICT DO NOTHING; lee la fila ganadora. Guardar available=false también.
 5. Devolver perfil persistido; caché Redis opcional con clave de versión; invalidar al editar. No regenerar al eliminar caché. Eliminar último resultado mantiene perfil vacío/tombstone.

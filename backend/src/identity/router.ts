@@ -1,8 +1,9 @@
 import express, { Router, type ErrorRequestHandler } from 'express';
 import { requestHasTrustedOrigin } from '../auth/router';
 import type { createIdentityLookup } from './lookup';
+import { validProvider } from './selection';
 import { object } from './provider';
-import { auditIdentityProvider } from '../audit/recorder';
+import { auditIdentityProvider, auditIdentityTrace } from '../audit/recorder';
 
 export function identityRouter(lookup: ReturnType<typeof createIdentityLookup>): Router {
   const router = Router();
@@ -18,8 +19,15 @@ export function identityRouter(lookup: ReturnType<typeof createIdentityLookup>):
     next();
   }, express.json({ limit: '1kb' }), async (request, response) => {
     const body = object(request.body);
-    const dni = body && Object.keys(body).length === 1 ? body.dni : undefined;
-    const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome));
+    const dni = body && Object.keys(body).every(key => key === 'dni' || key === 'provider') ? body.dni : undefined;
+    const selected = body?.provider === undefined ? 'endpoint' : body.provider;
+    if (!validProvider(selected)) {
+      response.status(400).json({ error: 'Proveedor de identidad inválido.' });
+      return;
+    }
+    const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome), {
+      provider: selected, observe: trace => auditIdentityTrace(response, dni, trace),
+    });
     response.status(result.status).json(result.body);
   });
 

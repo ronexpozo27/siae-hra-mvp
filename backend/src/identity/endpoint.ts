@@ -10,7 +10,7 @@ export function endpointProvider(environment: NodeJS.ProcessEnv = process.env, f
   if (environment.ENDPOINT_API_URL !== endpointUrl || !token || /\s/.test(token)
     || !Number.isInteger(timeout) || timeout < 1 || timeout > 30000) return;
   const config = { endpoint: new URL(endpointUrl), token, timeout };
-  return dni => {
+  return (dni, deadline) => {
     if (!validDni(dni)) return Promise.resolve({ kind: 'rejected' });
     return queryProvider<EndpointIdentity>(config, new URL(dni, config.endpoint), (status, payload) => {
       const root = object(payload);
@@ -28,6 +28,6 @@ export function endpointProvider(environment: NodeJS.ProcessEnv = process.env, f
     }, fetcher, {
       http: status => status === 402 ? 'credits' : status === 401 || status === 403 ? 'credentials' : undefined,
       transport: error => error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'connection',
-    });
+    }, undefined, deadline);
   };
 }

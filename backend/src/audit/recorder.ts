@@ -3,12 +3,13 @@ import type { Request, RequestHandler, Response } from 'express';
 import type { Pool } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { object, validDni } from '../identity/provider';
+import type { ProviderTrace } from '../identity/selection';
 import type { Result } from '../identity/provider';
 import type { AuditAction, AuditModule, AuditOutcome } from './types';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Reference = { kind: 'dni' | 'id'; value: string };
-type Secondary = { module: AuditModule; action: AuditAction; outcome: AuditOutcome; reference?: Reference };
+type Secondary = { module: AuditModule; action: AuditAction; outcome: AuditOutcome; reference?: Reference; identityTrace?: ProviderTrace };
 type Context = { extra: Secondary[]; id?: string; action?: AuditAction; outcome?: AuditOutcome };
 
 const requests = new WeakMap<Response, Context>();
@@ -70,6 +71,16 @@ export function auditIdentityProvider(response: Response, dni: unknown, provider
   auditQuery(response, 'patients', provider === 'A' ? 'provider_a' : 'provider_b', outcome, dni);
 }
 
+export function auditIdentityTrace(response: Response, dni: unknown, trace: ProviderTrace): void {
+  const context = requests.get(response);
+  if (!context || !validDni(dni)) return;
+  context.extra.push({
+    module: 'patients', action: trace.attempted === 'endpoint' ? 'provider_a' : 'provider_b',
+    outcome: trace.outcome === 'found' ? 'available' : trace.outcome === 'not-found' ? 'absent' : 'integration_error',
+    reference: { kind: 'dni', value: dni }, identityTrace: trace,
+  });
+}
+
 export function createAuditRecorder(pool: Pool, digest?: (value: string) => string) {
   return (module: AuditModule, options: { navigation?: boolean; integration?: boolean } = {}): RequestHandler => {
     return (request, response, next) => {
@@ -94,13 +105,13 @@ export function createAuditRecorder(pool: Pool, digest?: (value: string) => stri
           ...context.extra,
         ];
         const values = events.map(event => ({
-          module: event.module, action: event.action, outcome: event.outcome,
+          module: event.module, action: event.action, outcome: event.outcome, identity_trace: event.identityTrace,
           reference: event.reference && digest ? digest('audit:' + event.reference.kind + ':' + event.reference.value) : null,
         }));
         void pool.query(`
-          INSERT INTO siae_hra.audit_events (actor_id, role, correlation_id, module, action, outcome, reference)
-          SELECT $1, $2, $3, module, action, outcome, reference
-          FROM jsonb_to_recordset($4::jsonb) AS e(module text, action text, outcome text, reference text)
+          INSERT INTO siae_hra.audit_events (actor_id, role, correlation_id, module, action, outcome, reference, identity_trace)
+          SELECT $1, $2, $3, module, action, outcome, reference, identity_trace
+          FROM jsonb_to_recordset($4::jsonb) AS e(module text, action text, outcome text, reference text, identity_trace jsonb)
         `, [actor?.id, actor?.role, correlation, JSON.stringify(values)]).catch(() => {
           console.error('No se pudo persistir el registro de auditoría.');
         }).then(() => {

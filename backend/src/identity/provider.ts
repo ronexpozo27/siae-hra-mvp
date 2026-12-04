@@ -1,8 +1,8 @@
 export type IdentityNames = { dni: string; names: string; surnames: string };
 export type Identity = IdentityNames & { birthDate: string; sex: 'M' | 'F' };
-type Failure = 'not-found' | 'incomplete' | 'transient' | 'rejected' | 'credentials' | 'credits' | 'timeout' | 'connection';
+type Failure = 'not-found' | 'incomplete' | 'transient' | 'rejected' | 'credentials' | 'credits' | 'timeout' | 'connection' | 'unconfigured';
 export type Result<T = Identity> = { kind: 'found'; identity: T } | { kind: Failure };
-export type Provider<T = Identity> = (dni: string) => Promise<Result<T>>;
+export type Provider<T = Identity> = (dni: string, signal?: AbortSignal) => Promise<Result<T>>;
 export type Config = { endpoint: URL; token: string; timeout: number };
 
 export function object(value: unknown): Record<string, unknown> | undefined {
@@ -42,12 +42,14 @@ export function normalize(dni: string, received: unknown, given: unknown, family
 }
 
 export async function queryProvider<T>(config: Config, url: URL, parse: (status: number, body: unknown) => Result<T>,
-  fetcher: typeof fetch, errors?: { http: (status: number) => Failure | undefined; transport: (error: unknown) => Failure }): Promise<Result<T>> {
+  fetcher: typeof fetch, errors?: { http: (status: number) => Failure | undefined; transport: (error: unknown) => Failure },
+  body?: object, deadline?: AbortSignal): Promise<Result<T>> {
   try {
     const response = await fetcher(url, {
-      headers: { Authorization: 'Bearer ' + config.token, Accept: 'application/json' },
+      ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+      headers: { Authorization: 'Bearer ' + config.token, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       redirect: 'manual',
-      signal: AbortSignal.timeout(config.timeout),
+      signal: deadline ? AbortSignal.any([deadline, AbortSignal.timeout(config.timeout)]) : AbortSignal.timeout(config.timeout),
     });
     const failure = errors?.http(response.status);
     if (failure) {
