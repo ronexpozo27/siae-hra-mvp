@@ -5,6 +5,7 @@ import { modules, roleLabels } from '../../backend/src/access/modules';
 import { AuthComponent } from './auth';
 import { DashboardHome, DashboardLayout, ModuleView } from './dashboard';
 import { onlyAnonymous, requireModule } from './route-guards';
+import { UiIcon } from './ui-icon';
 import { SessionService } from './session.service';
 import { UsersComponent } from './users';
 import { PatientsComponent } from './patients';
@@ -43,19 +44,19 @@ const routes: Routes = [
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, UiIcon],
   template: `
     <header>
       <div>
-        <h1><span aria-hidden="true">✚ </span>SIAE-HRA</h1>
+        <h1><app-icon name="brand" /> SIAE-HRA</h1>
         <p>Hospital Regional de Ayacucho · Servicio de Emergencia</p>
       </div>
       @if (user(); as currentUser) {
         <span class="identity">{{ currentUser.username }} · {{ roles[currentUser.role] }}</span>
       }
     </header>
+    <div class="academic-banner"><app-icon name="info" /> Entorno académico · Usa exclusivamente datos ficticios.</div>
     <router-outlet />
-    <footer>Prototipo académico · Datos ficticios exclusivamente · SIAE-HRA</footer>
   `,
 })
 class AppComponent {

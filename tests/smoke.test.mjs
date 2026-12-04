@@ -52,7 +52,7 @@ test('Express sirve Angular y comprueba PostgreSQL y Redis', async (context) => 
     ), 'formulario de autenticación');
 
     assert.match(html, /<app-root[^>]*>[\s\S]*?<h1>.*SIAE-HRA<\/h1>[\s\S]*?<\/app-root>/);
-    assert.match(html, /<h2>Inicio de sesión<\/h2>/);
+    assert.equal(await chrome.evaluate('document.querySelector(".auth-card h2").textContent.trim()'), 'Inicio de sesión');
     assert.match(html, /id="user"[^>]*autocomplete="username"/);
     assert.match(html, /id="password"[^>]*autocomplete="current-password"[^>]*type="password"/);
     assert.match(html, /¿Olvidó su contraseña\?/);

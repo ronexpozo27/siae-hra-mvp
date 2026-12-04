@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -17,7 +18,7 @@ type Prescription = {
 
 @Component({
   templateUrl: './prescriptions.html',
-  imports: [DatePipe],
+  imports: [UiIcon, DatePipe],
   styles: `textarea { width: 100%; min-height: 5rem; padding: 10px; font: inherit; resize: vertical;
     border: 1px solid #cbd5e1; border-radius: 6px; }
     .prescription-text { white-space: pre-wrap; overflow-wrap: anywhere; }`,

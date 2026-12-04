@@ -1,6 +1,7 @@
+import { UiIcon } from './ui-icon';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import type { Identity } from '../../backend/src/identity/provider';
 import type { Profiles } from '../../backend/src/patients/types';
 import type { ClinicalHistory } from '../../backend/src/services/types';
@@ -14,7 +15,7 @@ type Preview = { identity: {
 } };
 type Mode = 'create' | 'list' | 'detail' | 'edit';
 
-@Component({ templateUrl: './patients.html', imports: [ClinicalHistoryComponent, DatePipe] })
+@Component({ templateUrl: './patients.html', imports: [UiIcon, ClinicalHistoryComponent, DatePipe] })
 export class PatientsComponent {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
@@ -45,6 +46,7 @@ export class PatientsComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.resetPreview());
+    if (inject(ActivatedRoute).snapshot.queryParamMap.get('vista') === 'lista') void this.list();
   }
 
   changeDni(dni: string): void {

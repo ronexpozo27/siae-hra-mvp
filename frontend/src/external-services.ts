@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -30,7 +31,7 @@ type Edited = { type: 'record'; mode: 'read' | 'edit' | 'create'; record?: Simul
 
 @Component({
   templateUrl: './external-services.html',
-  imports: [DatePipe, ClinicalHistoryComponent, LabResultsComponent, ImageStudyComponent],
+  imports: [UiIcon, DatePipe, ClinicalHistoryComponent, LabResultsComponent, ImageStudyComponent],
   styles: `.external-editor { width: min(760px, 95vw); max-height: 90vh; overflow: auto;
     border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; color: #163449; }
     .external-editor::backdrop { background: #16344966; }

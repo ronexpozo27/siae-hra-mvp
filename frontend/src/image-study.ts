@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { Component, input } from '@angular/core';
 import type { ImageReference } from '../../backend/src/services/types';
 
@@ -5,13 +6,14 @@ const medmnist = { label: 'MedMNIST+', url: 'https://doi.org/10.5281/zenodo.1051
 
 @Component({
   selector: 'app-image-study',
+  imports: [UiIcon],
   template: `
     @let study = image();
     @let reference = datasets[study.dataset];
     @let url = '/api/v1/services/img/assets/' + study.asset;
     <figure>
       <img [src]="url" [alt]="reference.modality" width="128" height="128">
-      <div class="users-actions"><button type="button" class="secondary" (click)="viewer.showModal()">Ver imagen</button></div>
+      <div class="users-actions"><button type="button" class="secondary" (click)="viewer.showModal()"><app-icon name="expand" /> Ver imagen</button></div>
       <figcaption>
         {{ study.code }} · {{ reference.modality }}.<br>
         Región anatómica: {{ reference.region }}.
@@ -24,7 +26,7 @@ const medmnist = { label: 'MedMNIST+', url: 'https://doi.org/10.5281/zenodo.1051
     <dialog #viewer [attr.aria-label]="reference.modality">
       <img [src]="url" [alt]="reference.modality">
       <p>Referencia académica sin validez clínica. Ajena al paciente consultado.</p>
-      <button type="button" class="secondary" (click)="viewer.close()">Cerrar imagen</button>
+      <button type="button" class="secondary" (click)="viewer.close()"><app-icon name="close" /> Cerrar imagen</button>
     </dialog>
   `,
   styles: `

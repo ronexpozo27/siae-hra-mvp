@@ -4,6 +4,7 @@ import { imageModalities, type ImageModality, type ImageResult, type Profile, ty
 import { imageAsset, isImageModality, parseProfile, validInsurancePlan } from './validation';
 import { isOrderStatus, type Destination, type OrderStatus } from '../orders/types';
 import type { PharmacyChange, PharmacyFields } from '../pharmacy/types';
+import type { HealthStatus } from '../dashboard/types';
 import { cloudRunIdentity } from './cloud-run-identity';
 
 export const recordId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -105,6 +106,20 @@ export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) 
   }
 
   return {
+    async health(): Promise<HealthStatus> {
+      const settings = config();
+      if (!settings) return 'unavailable';
+      const iamToken = settings.audience ? await identity(settings.audience) : undefined;
+      const response = await fetcher(new URL('/healthz', settings.url), {
+        headers: iamToken ? { 'X-Serverless-Authorization': 'Bearer ' + iamToken } : undefined,
+        redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(2500),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return 'unavailable';
+      }
+      return object(await response.json())?.status === 'ok' ? 'operational' : 'error';
+    },
     async insuranceCatalog(): Promise<InsurancePlan[]> {
       const result = object(await request('insurance', '/catalog', 'GET'));
       if (result?.simulated !== true || !Array.isArray(result.plans) || !result.plans.every(validInsurancePlan)) throw new SimulatorError();

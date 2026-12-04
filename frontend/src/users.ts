@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { roleLabels, type Role } from '../../backend/src/access/modules';
@@ -6,7 +7,7 @@ import { SessionService } from './session.service';
 type User = { id: string; username: string; displayName: string; role: Role; active: boolean };
 type Mode = 'list' | 'create' | 'detail' | 'edit';
 
-@Component({ templateUrl: './users.html' })
+@Component({ imports: [UiIcon], templateUrl: './users.html' })
 export class UsersComponent {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);

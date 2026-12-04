@@ -26,7 +26,7 @@ export function createSessions(database: Pool) {
     if (revoked) return;
 
     const { rows: [user] } = await database.query<SessionUser>(`
-      SELECT u.id, u.username, u.role
+      SELECT u.id, u.username, u.role, u.display_name AS "displayName"
       FROM siae_hra.sessions s JOIN siae_hra.users u ON s.user_id = u.id
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.active
     `, [hash]);

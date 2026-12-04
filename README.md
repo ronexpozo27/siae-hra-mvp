@@ -327,3 +327,11 @@ Recursos, comandos y activación reservada para T016 en
 ## Seguros simulados
 
 La API del monolito expone `GET /api/v1/services/insurance/catalog`. El formulario de Pacientes consulta `POST /api/v1/patients/preview` con `scope: "insurance"` independientemente de identidad e historial. Al registrar se almacena una instantánea fechada del resultado, separada de la consulta actual.
+
+### Inicio por rol
+
+El inicio de ADMIN_TI consulta `/api/v1/dashboard/summary` mediante una sesión administrativa. Los totales se calculan en PostgreSQL al cargar y al pulsar Actualizar. Las consultas completadas se cuentan desde Auditoría. Para Recetas, Órdenes y Farmacia se cuentan los registros vigentes. El estado de seguro usa la instantánea del registro del paciente.
+
+La migración `012_dashboard_discharges.sql` contabiliza las transiciones reales a En alta por día, en hora de Lima. Los días anteriores a la migración figuran como No disponible.
+
+Médico y Enfermería disponen de accesos directos a sus tareas y conservan la matriz de permisos de los módulos.

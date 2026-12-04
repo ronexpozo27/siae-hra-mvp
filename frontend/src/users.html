@@ -1,9 +1,9 @@
-<h1>Usuarios</h1>
+<h1><app-icon name="users" /> Usuarios</h1>
 <p class="breadcrumb">Panel institucional / Usuarios</p>
 <section class="panel users-panel" [attr.aria-busy]="busy()">
   <div class="users-actions">
-    <button type="button" [class.secondary]="mode() !== 'create'" (click)="create()" [disabled]="busy()">Registrar usuario</button>
-    <button type="button" [class.secondary]="mode() === 'create'" (click)="list()" [disabled]="busy()">Ver usuarios</button>
+    <button type="button" [class.secondary]="mode() !== 'create'" (click)="create()" [disabled]="busy()"><app-icon name="register" /> Registrar usuario</button>
+    <button type="button" [class.secondary]="mode() === 'create'" (click)="list()" [disabled]="busy()"><app-icon name="view" /> Ver usuarios</button>
   </div>
   @if (mode() === 'list') {
     <h2>Registros</h2>
@@ -13,7 +13,7 @@
         @for (role of roles; track role) { <option [value]="role">{{ labels[role] }}</option> }
       </select></div>
       <div><label for="users-active-filter">Estado</label><select id="users-active-filter" name="active"><option value="">Todos</option><option value="true">Activos</option><option value="false">Inactivos</option></select></div>
-      <div class="users-actions"><button type="submit" [disabled]="busy()">Filtrar</button></div>
+      <div class="users-actions"><button type="submit" [disabled]="busy()"><app-icon name="filter" /> Filtrar</button></div>
     </form>
     <div class="users-table">
       <table>
@@ -22,10 +22,10 @@
           @for (user of users(); track user.id) {
             <tr><td>{{ user.displayName }}</td><td>{{ user.username }}</td><td>{{ labels[user.role] }}</td><td>{{ user.active ? 'Activo' : 'Inactivo' }}</td>
               <td><div class="users-actions">
-                <button type="button" class="secondary" (click)="inspect(user.id, 'detail')" [disabled]="busy()">Ver</button>
-                <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()">Editar</button>
-                <button type="button" class="secondary" (click)="toggle(user)" [disabled]="busy() || user.id === me()?.id">{{ user.active ? 'Desactivar' : 'Activar' }}</button>
-                <button type="button" class="danger" (click)="remove(user)" [disabled]="busy() || user.id === me()?.id">Eliminar</button>
+                <button type="button" class="secondary" (click)="inspect(user.id, 'detail')" [disabled]="busy()"><app-icon name="view" /> Ver</button>
+                <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()"><app-icon name="edit" /> Editar</button>
+                <button type="button" class="secondary" (click)="toggle(user)" [disabled]="busy() || user.id === me()?.id"><app-icon name="confirm" /> {{ user.active ? 'Desactivar' : 'Activar' }}</button>
+                <button type="button" class="danger" (click)="remove(user)" [disabled]="busy() || user.id === me()?.id"><app-icon name="remove" /> Eliminar</button>
               </div></td></tr>
           } @empty { @if (!busy() && !error()) { <tr><td colspan="5">No hay registros.</td></tr> } }
         </tbody>
@@ -41,8 +41,8 @@
       <div><dt>Estado</dt><dd>{{ user.active ? 'Activo' : 'Inactivo' }}</dd></div>
     </dl>
     <div class="users-actions">
-      <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()">Editar</button>
-      <button type="button" class="secondary" (click)="list()" [disabled]="busy()">Cerrar</button>
+      <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()"><app-icon name="edit" /> Editar</button>
+      <button type="button" class="secondary" (click)="list()" [disabled]="busy()"><app-icon name="close" /> Cerrar</button>
     </div>
     }
   } @else {
@@ -58,12 +58,12 @@
           <input id="users-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" [required]="!selected()"></div>
       </div>
       <div class="users-actions">
-        <button type="submit" [disabled]="busy()">{{ selected() ? 'Guardar cambios' : 'Guardar registro' }}</button>
-        @if (!selected()) { <button type="reset" class="secondary" [disabled]="busy()">Limpiar</button> }
+        <button type="submit" [disabled]="busy()"><app-icon name="save" /> {{ selected() ? 'Guardar cambios' : 'Guardar registro' }}</button>
+        @if (!selected()) { <button type="reset" class="secondary" [disabled]="busy()"><app-icon name="clear" /> Limpiar</button> }
       </div>
     </form>
   }
-  @if (busy()) { <p role="status">Procesando…</p> }
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-  @if (notice()) { <p role="status">{{ notice() }}</p> }
+  @if (busy()) { <p role="status"><app-icon name="loading" /> Procesando…</p> }
+  @if (error()) { <p class="error" role="alert"><app-icon name="error" /> {{ error() }}</p> }
+  @if (notice()) { <p role="status"><app-icon name="success" /> {{ notice() }}</p> }
 </section>

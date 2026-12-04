@@ -1,15 +1,15 @@
 <main class="auth-card" [attr.aria-busy]="busy()">
   @if (recovering()) {
-    <h2>Recuperar contraseña</h2>
+    <h2><app-icon name="recovery" /> Recuperar contraseña</h2>
     <p>La solicitud es simulada. Contacta al administrador TI para recuperar el acceso.</p>
     <form (submit)="recover($event, recoveryUser.value)">
       <label for="recovery-user">Usuario</label>
       <input id="recovery-user" #recoveryUser [value]="username()" autocomplete="username" maxlength="64" required>
-      <button type="submit" [disabled]="busy()">Solicitar recuperación</button>
+      <button type="submit" [disabled]="busy()"><app-icon name="recovery" /> Solicitar recuperación</button>
     </form>
-    <button type="button" class="secondary" (click)="switchMode(false, recoveryUser.value)" [disabled]="busy()">Volver al inicio de sesión</button>
+    <button type="button" class="secondary" (click)="switchMode(false, recoveryUser.value)" [disabled]="busy()"><app-icon name="back" /> Volver al inicio de sesión</button>
   } @else {
-    <h2>Inicio de sesión</h2>
+    <h2><app-icon name="lock" /> Inicio de sesión</h2>
     <p>Acceso institucional · Prototipo</p>
     <form (submit)="login($event, loginUser.value, password)">
       <label for="user">Usuario</label>
@@ -20,11 +20,11 @@
         <input type="checkbox" #visibility [checked]="showPassword()" (change)="showPassword.set(visibility.checked)">
         Mostrar contraseña
       </label>
-      <button type="submit" [disabled]="busy()">Iniciar sesión</button>
+      <button type="submit" [disabled]="busy()"><app-icon name="login" /> Iniciar sesión</button>
     </form>
-    <button type="button" class="secondary" (click)="switchMode(true, loginUser.value)" [disabled]="busy()">¿Olvidó su contraseña?</button>
+    <button type="button" class="secondary" (click)="switchMode(true, loginUser.value)" [disabled]="busy()"><app-icon name="recovery" /> ¿Olvidó su contraseña?</button>
   }
-  @if (busy()) { <p class="feedback" role="status">Procesando…</p> }
-  @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
-  @if (notice()) { <p class="feedback" role="status">{{ notice() }}</p> }
+  @if (busy()) { <p class="feedback" role="status"><app-icon name="loading" /> Procesando…</p> }
+  @if (error()) { <p class="feedback error" role="alert"><app-icon name="error" /> {{ error() }}</p> }
+  @if (notice()) { <p class="feedback" role="status"><app-icon name="success" /> {{ notice() }}</p> }
 </main>

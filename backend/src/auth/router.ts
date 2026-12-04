@@ -48,7 +48,7 @@ export function requestHasTrustedOrigin(request: Request): boolean {
 }
 
 function publicUser(user: SessionUser): SessionUser {
-  return { id: user.id, username: user.username, role: user.role };
+  return { id: user.id, username: user.username, role: user.role, ...(user.displayName ? { displayName: user.displayName } : {}) };
 }
 
 export function authRouter(database: Pool, sessions: ReturnType<typeof createSessions>): Router {
@@ -105,7 +105,7 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
     }
 
     const { rows: [user] } = await database.query<PasswordUser>(
-      'SELECT id, username, role, password_hash FROM siae_hra.users WHERE username = $1 AND active',
+      'SELECT id, username, role, display_name AS "displayName", password_hash FROM siae_hra.users WHERE username = $1 AND active',
       [username],
     );
     if (!(await verifyPassword(password, user?.password_hash)) || !user) {
