@@ -9,7 +9,7 @@ import type { AuditAction, AuditModule, AuditOutcome } from './types';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Reference = { kind: 'dni' | 'id'; value: string };
 type Secondary = { module: AuditModule; action: AuditAction; outcome: AuditOutcome; reference?: Reference };
-type Context = { extra: Secondary[]; id?: string; outcome?: AuditOutcome };
+type Context = { extra: Secondary[]; id?: string; action?: AuditAction; outcome?: AuditOutcome };
 
 const requests = new WeakMap<Response, Context>();
 const authActions: Record<string, AuditAction> = { 'POST /login': 'login', 'POST /logout': 'logout', 'POST /recovery': 'recovery', 'GET /me': 'session' };
@@ -49,6 +49,11 @@ export function auditReference(response: Response, id: unknown): void {
   if (context && typeof id === 'string' && uuid.test(id)) context.id = id.toLowerCase();
 }
 
+export function auditAccessPeriod(response: Response, renewed: boolean): void {
+  const context = requests.get(response);
+  if (context) context.action = renewed ? 'access_renewal' : 'access_period';
+}
+
 export function auditOutcome(response: Response, outcome: AuditOutcome): void {
   const context = requests.get(response);
   if (context) context.outcome = outcome;
@@ -85,7 +90,7 @@ export function createAuditRecorder(pool: Pool, digest?: (value: string) => stri
         const reference = context.id ? { kind: 'id' as const, value: context.id }
           : (entry.reference ?? (validDni(dni) ? { kind: 'dni' as const, value: dni } : undefined));
         const events: Secondary[] = [
-          { module, action: entry.action, outcome: context.outcome ?? httpAuditOutcome(response.statusCode, !!actor && options.integration), reference },
+          { module, action: context.action ?? entry.action, outcome: context.outcome ?? httpAuditOutcome(response.statusCode, !!actor && options.integration), reference },
           ...context.extra,
         ];
         const values = events.map(event => ({

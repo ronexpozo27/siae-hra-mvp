@@ -68,6 +68,7 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
   const { app, closeDatabase } = createApp(undefined, undefined, {
     insuranceCatalog: async () => [plan],
     list: async () => [],
+    health: async () => 'operational',
     queryImages: async (_dni, modalities) => modalities.map(modality => ({
       modality, available: true, simulated: true, version: 1, data: {
         image: imageReferences[modality],
@@ -151,6 +152,7 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
     'location.pathname === "/inicio" && Boolean(document.querySelector(".cards .module-card"))',
   ), 'dashboard de inicio');
 
+  assert.equal((await fetch(base + '/api/v1/dashboard/summary')).status, 401);
   await navigate('/usuarios');
   await loginReady();
   for (const [index, scenario] of scenarios.entries()) {
@@ -169,9 +171,35 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         'Array.from(document.querySelectorAll(".sidebar a"), a => [a.getAttribute("href"), a.textContent.trim()])',
       );
       assert.deepEqual(navigation, allowed);
-      assert.deepEqual(await ui.evaluate(
-        'Array.from(document.querySelectorAll(".module-card"), a => [a.getAttribute("href"), a.querySelector("strong").textContent.trim()])',
-      ), allowed.slice(1));
+      const quick = scenario.role === 'ENFERMERIA'
+        ? ['Registrar paciente', 'Ver pacientes', 'Historial clínico', 'Laboratorio', 'Imágenes', 'Seguros']
+        : ['Ver pacientes', 'Historial clínico', 'Laboratorio', 'Imágenes', 'Recetas', 'Órdenes', 'Farmacia', 'Seguros'];
+      if (scenario.role === 'ADMIN_TI') {
+        assert.deepEqual(await ui.evaluate(
+          'Array.from(document.querySelectorAll(".module-card"), a => [a.getAttribute("href"), a.querySelector("strong").textContent.trim()])',
+        ), allowed.slice(1));
+        await waitFor(() => ui.evaluate('document.querySelector(".metric-card strong")?.textContent === "3"'), 'indicadores reales del administrador');
+        assert.equal(await ui.evaluate('document.querySelectorAll(".trend-days li").length'), 7);
+        const first = await ui.evaluate('document.querySelector(".dashboard-timestamp time").dateTime');
+        await ui.evaluate('document.querySelector(".home-heading button").click()');
+        await waitFor(() => ui.evaluate('document.querySelector(".dashboard-timestamp time")?.dateTime !== ' + JSON.stringify(first)), 'actualización administrativa');
+      } else {
+        assert.deepEqual(await ui.evaluate('Array.from(document.querySelectorAll(".module-card strong"), el => el.textContent.trim())'), quick);
+        assert.equal(await ui.evaluate('Boolean(document.querySelector(".metrics, .infrastructure"))'), false);
+        assert.equal(await ui.evaluate('performance.getEntriesByType("resource").some(resource => resource.name.endsWith("/dashboard/summary"))'), false);
+      }
+      assert.equal(await ui.evaluate('fetch("/api/v1/dashboard/summary").then(response => response.status)'), scenario.role === 'ADMIN_TI' ? 200 : 403);
+      assert.equal(await ui.evaluate('Array.from(document.querySelectorAll(".sidebar a, .sidebar button, .module-card")).every(element => element.querySelector("app-icon svg[focusable=false]") && element.querySelector("app-icon").getAttribute("aria-hidden") === "true")'), true);
+      for (const width of [1024, 768, 390]) {
+        await ui.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width === 390 });
+        const sizes = await ui.evaluate('[document.documentElement.scrollWidth, document.documentElement.clientWidth]');
+        assert.equal(sizes[0], sizes[1], 'Desbordamiento horizontal en ' + width + ' px');
+        if (screenshots && width === 390) {
+          const { data } = await ui.send('Page.captureScreenshot', { format: 'png' });
+          await writeFile(resolve(screenshots, scenario.role + '-movil.png'), Buffer.from(data, 'base64'));
+        }
+      }
+      await ui.send('Emulation.clearDeviceMetricsOverride');
       assert.equal(await ui.evaluate('document.querySelector(".identity").textContent.trim()'), username + ' · ' + scenario.label);
 
       if (screenshots) {
@@ -179,6 +207,16 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         await writeFile(resolve(screenshots, scenario.role + '.png'), Buffer.from(data, 'base64'));
       }
 
+      if (scenario.role !== 'ADMIN_TI') {
+        await ui.evaluate('Array.from(document.querySelectorAll(".module-card")).find(card => card.textContent.includes("Ver pacientes")).click()');
+        await waitFor(() => ui.evaluate('document.querySelector("#patients-query") !== null'), 'acceso directo al listado');
+        await navigate('/inicio');
+        await homeReady();
+        if (scenario.role === 'ENFERMERIA') {
+          await ui.evaluate('Array.from(document.querySelectorAll(".module-card")).find(card => card.textContent.includes("Registrar paciente")).click()');
+          await waitFor(() => ui.evaluate('document.querySelector("#patient-dni") !== null'), 'acceso directo al registro');
+        }
+      }
       const statuses = await ui.evaluate(
         `Promise.all(${JSON.stringify(api)}.map(async path => {
           const response = await fetch(path);
@@ -243,9 +281,14 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
               document.querySelector('#users-name').value = 'Cuenta ficticia';
               document.querySelector('#users-username').value = ${JSON.stringify(fixture)};
               document.querySelector('#users-password').value = ${JSON.stringify(password)};
-              document.querySelector('.users-panel form').requestSubmit();
+              const type = document.querySelector('#users-access-type');
+              type.value = 'indefinite';
+              type.dispatchEvent(new Event('change'));
+
             })()
           `);
+          await waitFor(() => ui.evaluate('document.querySelector("#users-access-end").disabled'), 'vencimiento deshabilitado para acceso indefinido');
+          await ui.evaluate('document.querySelector(".users-panel form").requestSubmit()');
           await waitFor(() => ui.evaluate('document.querySelector(".users-panel [role=status]")?.textContent.includes("Registro guardado")'), 'alta desde Angular');
           await ui.evaluate('Array.from(document.querySelectorAll(".users-panel button")).find(button => button.textContent.includes("Ver usuarios")).click()');
           await waitFor(() => ui.evaluate(`document.querySelector(".users-table")?.textContent.includes(${JSON.stringify(fixture)})`), 'listado de usuarios');
@@ -263,15 +306,15 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       for (const path of scenario.denied) {
         await navigate(path);
         await waitFor(() => ui.evaluate(
-          'location.pathname === "/acceso-denegado" && document.querySelector(".dashboard-content h1")?.textContent === "Acceso denegado"',
+          'location.pathname === "/acceso-denegado" && document.querySelector(".dashboard-content h1")?.textContent.trim() === "Acceso denegado"',
         ), 'guard de ' + path);
       }
 
       await navigate('/inicio');
       await homeReady();
-      await ui.evaluate('document.querySelector(\'.module-card[href="/pacientes"]\').click()');
+      await ui.evaluate('document.querySelector(\'.module-card[href^="/pacientes"]\').click()');
       const patientsReady = () => waitFor(() => ui.evaluate(
-        'location.pathname === "/pacientes" && document.querySelector(".dashboard-content h1")?.textContent === "Pacientes"',
+        'location.pathname === "/pacientes" && document.querySelector(".dashboard-content h1")?.textContent.trim() === "Pacientes"',
       ), 'vista de Pacientes');
       await patientsReady();
       await ui.send('Page.reload');

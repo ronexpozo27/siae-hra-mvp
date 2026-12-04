@@ -8,6 +8,7 @@ export const actions = {
   list: 'Listado', search: 'Búsqueda', read: 'Detalle', manual_query: 'Consulta manual',
   automatic_query: 'Consulta automática', provider_a: 'Proveedor de identidad A', provider_b: 'Proveedor de identidad B',
   create: 'Creación', update: 'Edición', delete: 'Baja', retry: 'Reintento',
+  access_period: 'Cambio de vigencia', access_renewal: 'Renovación de vigencia',
 } as const;
 export const outcomes = {
   success: 'Correcto', denied: 'Rechazado', invalid: 'Datos inválidos', not_found: 'Sin coincidencia',

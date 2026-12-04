@@ -1,4 +1,4 @@
-<h1>Auditoría</h1>
+<h1><app-icon name="audit" /> Auditoría</h1>
 <p class="breadcrumb">Panel institucional / Auditoría</p>
 <section class="panel audit-panel" [attr.aria-busy]="busy()">
   <h2>Bitácora de auditoría</h2>
@@ -19,7 +19,7 @@
     </select></div>
     <div><label for="audit-from">Desde (UTC)</label><input id="audit-from" name="from" type="date"></div>
     <div><label for="audit-to">Hasta (UTC)</label><input id="audit-to" name="to" type="date"></div>
-    <div class="users-actions"><button type="submit" [disabled]="busy()">Filtrar</button></div>
+    <div class="users-actions"><button type="submit" [disabled]="busy()"><app-icon name="filter" /> Filtrar</button></div>
   </form>
   <div class="users-table">
     <table>
@@ -38,11 +38,11 @@
   </div>
   @if (page() > 1 || hasMore()) {
     <div class="users-actions">
-      <button type="button" class="secondary" [disabled]="busy() || page() === 1" (click)="load(page() - 1)">Anterior</button>
+      <button type="button" class="secondary" [disabled]="busy() || page() === 1" (click)="load(page() - 1)"><app-icon name="back" /> Anterior</button>
       <span>Página {{ page() }}</span>
-      <button type="button" class="secondary" [disabled]="busy() || !hasMore()" (click)="load(page() + 1)">Siguiente</button>
+      <button type="button" class="secondary" [disabled]="busy() || !hasMore()" (click)="load(page() + 1)"><app-icon name="next" /> Siguiente</button>
     </div>
   }
   @if (busy()) { <p role="status">Consultando la bitácora…</p> }
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (error()) { <p class="error" role="alert"><app-icon name="error" /> {{ error() }}</p> }
 </section>

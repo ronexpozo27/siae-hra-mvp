@@ -1,8 +1,16 @@
 import type { RequestHandler } from 'express';
 import type { createSessions } from '../auth/session';
-import { canAccess, type ModuleId } from './modules';
+import { canAccess, type ModuleId, type Role } from './modules';
 
 export function authorizeModule(sessions: ReturnType<typeof createSessions>, id: ModuleId): RequestHandler {
+  return authorize(sessions, role => canAccess(role, id));
+}
+
+export function authorizeRole(sessions: ReturnType<typeof createSessions>, required: Role): RequestHandler {
+  return authorize(sessions, role => role === required);
+}
+
+function authorize(sessions: ReturnType<typeof createSessions>, allowed: (role: Role) => boolean): RequestHandler {
   return async (request, response, next) => {
     response.set('Cache-Control', 'no-store');
     try {
@@ -12,7 +20,7 @@ export function authorizeModule(sessions: ReturnType<typeof createSessions>, id:
         return;
       }
       response.locals.user = user;
-      if (!canAccess(user.role, id)) {
+      if (!allowed(user.role)) {
         response.status(403).json({ error: 'Acceso denegado.' });
         return;
       }

@@ -1,9 +1,10 @@
+import { UiIcon } from './ui-icon';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { SessionUser } from '../../backend/src/access/modules';
 import { authPath, SessionService } from './session.service';
 
-@Component({
+@Component({ imports: [UiIcon],
   templateUrl: './auth.html',
 })
 export class AuthComponent {

@@ -1,9 +1,9 @@
-<h1>Órdenes</h1>
+<h1><app-icon name="orders" /> Órdenes</h1>
 <p class="breadcrumb">Panel institucional / Órdenes</p>
 <section class="panel orders-panel" [attr.aria-busy]="busy()">
   <div class="users-actions">
-    <button type="button" [class.secondary]="mode() !== 'create'" (click)="start()" [disabled]="busy()">Generar orden</button>
-    <button type="button" [class.secondary]="mode() === 'create'" (click)="list()" [disabled]="busy()">Ver órdenes</button>
+    <button type="button" [class.secondary]="mode() !== 'create'" (click)="start()" [disabled]="busy()"><app-icon name="create" /> Generar orden</button>
+    <button type="button" [class.secondary]="mode() === 'create'" (click)="list()" [disabled]="busy()"><app-icon name="view" /> Ver órdenes</button>
   </div>
   <p class="notice"><strong>ÓRDENES SIMULADAS.</strong> Demostración académica con el simulador interservicios.</p>
   @switch (mode()) {
@@ -17,7 +17,7 @@
         <div><label for="order-state-filter">Estado</label><select id="order-state-filter" name="status"><option value="">Todos</option>
           @for (key of stateKeys; track key) { <option [value]="key">{{ states[key] }}</option> }
         </select></div>
-        <div class="users-actions"><button type="submit" [disabled]="busy()">Filtrar</button></div>
+        <div class="users-actions"><button type="submit" [disabled]="busy()"><app-icon name="filter" /> Filtrar</button></div>
       </form>
       <div class="users-table">
         <table>
@@ -30,12 +30,12 @@
                 <td class="order-text">{{ row.detail }}</td><td>{{ row.priority }}</td><td class="order-text">{{ row.notes || '—' }}</td>
                 <td>{{ states[row.status] }} (simulada)<br><small>{{ integration(row) }}</small></td><td>{{ row.actor }}</td>
                 <td><div class="users-actions">
-                  <button type="button" class="secondary" (click)="inspect(row.id, 'detail')" [disabled]="busy()">Ver</button>
+                  <button type="button" class="secondary" (click)="inspect(row.id, 'detail')" [disabled]="busy()"><app-icon name="view" /> Ver</button>
                   @if (row.pendingAction) {
-                    <button type="button" (click)="retry(row.id)" [disabled]="busy()">Reintentar</button>
+                    <button type="button" (click)="retry(row.id)" [disabled]="busy()"><app-icon name="refresh" /> Reintentar</button>
                   } @else {
-                    <button type="button" (click)="inspect(row.id, 'edit')" [disabled]="busy()">Editar</button>
-                    <button type="button" class="danger" (click)="remove(row.id)" [disabled]="busy()">Eliminar</button>
+                    <button type="button" (click)="inspect(row.id, 'edit')" [disabled]="busy()"><app-icon name="edit" /> Editar</button>
+                    <button type="button" class="danger" (click)="remove(row.id)" [disabled]="busy()"><app-icon name="remove" /> Eliminar</button>
                   }
                 </div></td>
               </tr>
@@ -45,8 +45,8 @@
       </div>
       @if (page() > 1 || hasMore()) {
         <div class="users-actions">
-          <button type="button" class="secondary" (click)="load(page() - 1)" [disabled]="busy() || page() === 1">Anterior</button>
-          <button type="button" class="secondary" (click)="load(page() + 1)" [disabled]="busy() || !hasMore()">Siguiente</button>
+          <button type="button" class="secondary" (click)="load(page() - 1)" [disabled]="busy() || page() === 1"><app-icon name="back" /> Anterior</button>
+          <button type="button" class="secondary" (click)="load(page() + 1)" [disabled]="busy() || !hasMore()"><app-icon name="next" /> Siguiente</button>
         </div>
       }
     }
@@ -67,12 +67,12 @@
           <div><dt>Solicitado por</dt><dd>{{ row.actor }}</dd></div>
         </dl>
         <div class="users-actions">
-          @if (row.pendingAction) { <button type="button" (click)="retry(row.id)" [disabled]="busy()">Reintentar</button> }
+          @if (row.pendingAction) { <button type="button" (click)="retry(row.id)" [disabled]="busy()"><app-icon name="refresh" /> Reintentar</button> }
           @else {
-            <button type="button" (click)="inspect(row.id, 'edit')" [disabled]="busy()">Editar</button>
-            <button type="button" class="danger" (click)="remove(row.id)" [disabled]="busy()">Eliminar</button>
+            <button type="button" (click)="inspect(row.id, 'edit')" [disabled]="busy()"><app-icon name="edit" /> Editar</button>
+            <button type="button" class="danger" (click)="remove(row.id)" [disabled]="busy()"><app-icon name="remove" /> Eliminar</button>
           }
-          <button type="button" class="secondary" (click)="list()" [disabled]="busy()">Cerrar</button>
+          <button type="button" class="secondary" (click)="list()" [disabled]="busy()"><app-icon name="close" /> Cerrar</button>
         </div>
       }
     }
@@ -89,7 +89,7 @@
           } @else {
             <div><label for="order-dni">DNI del paciente</label><input #dni id="order-dni" name="dni" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric"
               [readOnly]="busy()" (input)="patient.set('')">
-              <div class="users-actions"><button type="button" class="secondary" (click)="lookup(dni.value)" [disabled]="busy() || dni.value.length !== 8">Buscar paciente</button></div>
+              <div class="users-actions"><button type="button" class="secondary" (click)="lookup(dni.value)" [disabled]="busy() || dni.value.length !== 8"><app-icon name="search" /> Buscar paciente</button></div>
             </div>
             <div><strong>Paciente identificado</strong><p role="status">{{ patient() || 'Ingrese DNI registrado.' }}</p></div>
             <div><label for="order-destination">Servicio de destino</label><select id="order-destination" name="destination" required>
@@ -105,14 +105,14 @@
             <textarea id="order-notes" name="notes" [value]="selected()?.notes ?? ''" maxlength="2000"></textarea></div>
         </div>
         <div class="users-actions">
-          <button type="submit" [disabled]="busy()">{{ selected() ? 'Guardar cambios' : 'Registrar orden' }}</button>
-          @if (!selected()) { <button type="reset" class="secondary" [disabled]="busy()">Limpiar</button> }
-          @else { <button type="button" class="secondary" (click)="list()" [disabled]="busy()">Cancelar edición</button> }
+          <button type="submit" [disabled]="busy()"><app-icon name="save" /> {{ selected() ? 'Guardar cambios' : 'Registrar orden' }}</button>
+          @if (!selected()) { <button type="reset" class="secondary" [disabled]="busy()"><app-icon name="clear" /> Limpiar</button> }
+          @else { <button type="button" class="secondary" (click)="list()" [disabled]="busy()"><app-icon name="close" /> Cancelar edición</button> }
         </div>
       </form>
     }
   }
-  @if (busy()) { <p role="status">Procesando…</p> }
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-  @if (notice()) { <p role="status">{{ notice() }}</p> }
+  @if (busy()) { <p role="status"><app-icon name="loading" /> Procesando…</p> }
+  @if (error()) { <p class="error" role="alert"><app-icon name="error" /> {{ error() }}</p> }
+  @if (notice()) { <p role="status"><app-icon name="success" /> {{ notice() }}</p> }
 </section>

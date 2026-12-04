@@ -1,3 +1,4 @@
+import { UiIcon } from './ui-icon';
 import { DatePipe } from '@angular/common';
 import { Component, inject, signal, type OnInit } from '@angular/core';
 import { Router } from '@angular/router';
@@ -7,7 +8,7 @@ import { SessionService } from './session.service';
 
 @Component({
   templateUrl: './audit.html',
-  imports: [DatePipe],
+  imports: [UiIcon, DatePipe],
   styles: '.audit-key { overflow-wrap: anywhere; min-width: 10ch; }',
 })
 export class AuditComponent implements OnInit {

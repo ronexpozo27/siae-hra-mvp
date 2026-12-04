@@ -1,0 +1,136 @@
+<div class="home-heading">
+  <div>
+    <h1><app-icon name="home" /> Inicio</h1>
+    <p class="breadcrumb">Panel institucional / Inicio</p>
+  </div>
+  @if (isAdmin()) {
+    <button type="button" (click)="refresh()" [disabled]="loading()"><app-icon name="refresh" /> Actualizar</button>
+  }
+</div>
+
+@if (user(); as user) {
+  @if (isAdmin()) {
+    <section class="panel overview-intro" aria-labelledby="overview-title">
+      <div><h2 id="overview-title">Resumen administrativo</h2><p>{{ user.displayName ?? user.username }} · {{ roles[user.role] }}</p></div>
+      @if (summary(); as snapshot) {
+        <p class="dashboard-timestamp"><app-icon name="pending" /> Última actualización
+          <time [attr.datetime]="snapshot.updatedAt">{{ snapshot.updatedAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</time>
+        </p>
+      }
+    </section>
+    @if (loading()) { <p class="notice" role="status"><app-icon name="loading" /> Consultando indicadores…</p> }
+    @if (failed()) { <p class="notice error" role="alert"><app-icon name="error" /> No se pudo consultar el resumen administrativo.</p> }
+
+    <section class="cards metrics" aria-label="Indicadores principales">
+      @for (item of indicators; track item.key) {
+        <article class="metric-card">
+          <app-icon [name]="item.icon" class="tile-icon" />
+          <h2>{{ item.label }}</h2>
+          <strong>{{ summary()?.metrics?.[item.key] ?? (loading() ? '—' : 'No disponible') }}</strong>
+          <p>{{ item.description }}</p>
+        </article>
+      }
+    </section>
+
+    <div class="chart-grid">
+      <section class="panel" aria-labelledby="severity-chart">
+        <h2 id="severity-chart"><app-icon name="trend" /> Pacientes por gravedad</h2>
+        @if (summary()?.metrics; as data) {
+          <ul class="distribution">
+            @for (item of severity; track item.key) {
+              <li><div><span>{{ item.label }}</span><strong>{{ data.severity[item.key] }}</strong></div>
+                <span class="chart-track" aria-hidden="true"><span [class]="item.key" [style.width.%]="percent(data.severity[item.key], data.patients)"></span></span>
+              </li>
+            }
+          </ul>
+        } @else { <p>{{ loading() ? 'Consultando…' : 'No disponible' }}</p> }
+      </section>
+      <section class="panel" aria-labelledby="insurance-chart">
+        <h2 id="insurance-chart"><app-icon name="insurance" /> Estado de seguro</h2>
+        <p class="muted">Resultado guardado al registrar al paciente.</p>
+        @if (summary()?.metrics; as data) {
+          <ul class="distribution">
+            @for (item of insurance; track item.key) {
+              <li><div><span><app-icon [name]="item.icon" /> {{ item.label }}</span><strong>{{ data.insurance[item.key] }}</strong></div>
+                <span class="chart-track" aria-hidden="true"><span [class]="item.key" [style.width.%]="percent(data.insurance[item.key], data.patients)"></span></span>
+              </li>
+            }
+          </ul>
+        } @else { <p>{{ loading() ? 'Consultando…' : 'No disponible' }}</p> }
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="activity-chart">
+      <h2 id="activity-chart"><app-icon name="trend" /> Registros y altas de los últimos siete días</h2>
+      @if (summary()?.metrics; as data) {
+        <p class="chart-legend"><span class="registration-key">Registros</span><span class="discharge-key">Altas</span></p>
+        <ul class="trend-days">
+          @for (day of data.daily; track day.day) {
+            <li>
+              <time [attr.datetime]="day.day">{{ day.day | date:'dd/MM':'UTC' }}</time>
+              <div class="pair registration" [attr.aria-label]="'Registros: ' + day.registrations">
+                <span class="chart-track" aria-hidden="true"><span [style.width.%]="percent(day.registrations, dailyMax())"></span></span><strong>{{ day.registrations }}</strong>
+              </div>
+              <div class="pair discharge" [attr.aria-label]="'Altas: ' + (day.discharges ?? 'No disponible')">
+                @if (day.discharges !== null) {
+                  <span class="chart-track" aria-hidden="true"><span [style.width.%]="percent(day.discharges, dailyMax())"></span></span>
+                }
+                <strong>{{ day.discharges ?? 'No disponible' }}</strong>
+              </div>
+            </li>
+          }
+        </ul>
+        @if (data.trackingStartedAt) {
+          <p class="muted">Seguimiento de altas desde el {{ data.trackingStartedAt | date:'dd/MM/yyyy HH:mm':'-0500' }}. La primera jornada puede estar incompleta.</p>
+        }
+      } @else { <p>{{ loading() ? 'Consultando…' : 'No disponible' }}</p> }
+    </section>
+
+    <section aria-labelledby="modules-title">
+      <h2 id="modules-title">Actividad por módulo</h2>
+      <div class="cards module-grid" aria-label="Accesos a módulos">
+        @for (item of cards(); track item.id) {
+          <a class="module-card" [routerLink]="['/', item.path]">
+            <app-icon [name]="item.id" class="tile-icon" />
+            <strong>{{ item.label }}</strong>
+            <span><b>{{ item.count ?? (loading() ? '—' : 'No disponible') }}</b> {{ item.unit }}</span>
+          </a>
+        }
+      </div>
+    </section>
+
+    <section class="panel infrastructure" aria-labelledby="infra-title">
+      <h2 id="infra-title">Estado de infraestructura</h2>
+      <ul class="health-list">
+        @for (item of infrastructure; track item.key) {
+          @let status = summary()?.infrastructure?.[item.key] ?? 'unavailable';
+          <li>
+            <span><app-icon [name]="item.icon" /> {{ item.label }}</span>
+            <strong [class]="status"><app-icon [name]="health[status].icon" /> {{ loading() && !summary() ? 'Consultando…' : health[status].label }}</strong>
+          </li>
+        }
+      </ul>
+    </section>
+  } @else {
+    <section class="panel clinical-welcome" [class.nursing]="user.role === 'ENFERMERIA'">
+      <app-icon [name]="user.role === 'ENFERMERIA' ? 'nursing' : 'medical'" class="welcome-icon" />
+      <div>
+        <h2>Bienvenido al Sistema de Atención de Emergencias</h2>
+        <p>Hospital Regional de Ayacucho</p>
+        <p class="welcome-user"><strong>{{ user.displayName ?? user.username }}</strong> · {{ roles[user.role] }}</p>
+        <p>{{ user.role === 'ENFERMERIA' ? 'Registra pacientes y consulta la información necesaria para su seguimiento.' : 'Consulta los antecedentes y los resultados para la evaluación y atención clínica.' }}</p>
+      </div>
+    </section>
+    <section aria-labelledby="quick-title">
+      <h2 id="quick-title">Accesos rápidos</h2>
+      <div class="cards module-grid" aria-label="Accesos rápidos">
+        @for (item of quickCards(); track item.label) {
+          <a class="module-card" [routerLink]="['/', item.path]" [queryParams]="item.list ? { vista: 'lista' } : {}">
+            <app-icon [name]="item.icon" class="tile-icon" />
+            <strong>{{ item.label }}</strong>
+          </a>
+        }
+      </div>
+    </section>
+  }
+}

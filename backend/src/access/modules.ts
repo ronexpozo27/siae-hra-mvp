@@ -24,7 +24,7 @@ export const modules = [
 ] as const;
 
 export type ModuleId = typeof modules[number]['id'];
-export type SessionUser = { id: string; username: string; role: Role };
+export type SessionUser = { id: string; username: string; role: Role; displayName?: string };
 
 export function canAccess(role: Role, id: ModuleId): boolean {
   return modules.some(module => module.id === id && module.roles.some(allowed => allowed === role));

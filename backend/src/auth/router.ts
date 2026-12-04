@@ -48,7 +48,7 @@ export function requestHasTrustedOrigin(request: Request): boolean {
 }
 
 function publicUser(user: SessionUser): SessionUser {
-  return { id: user.id, username: user.username, role: user.role };
+  return { id: user.id, username: user.username, role: user.role, ...(user.displayName ? { displayName: user.displayName } : {}) };
 }
 
 export function authRouter(database: Pool, sessions: ReturnType<typeof createSessions>): Router {
@@ -105,8 +105,8 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
     }
 
     const { rows: [user] } = await database.query<PasswordUser>(
-      'SELECT id, username, role, password_hash FROM siae_hra.users WHERE username = $1 AND active',
-      [username],
+      'SELECT id, username, role, display_name AS "displayName", password_hash FROM siae_hra.users WHERE username = $1 AND deleted_at IS NULL AND siae_hra.effective_access(active, access_start_date, access_end_date, $2::date)',
+      [username, sessions.today()],
     );
     if (!(await verifyPassword(password, user?.password_hash)) || !user) {
       response.status(401).json(invalid);
@@ -116,14 +116,15 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
     const token = randomBytes(32).toString('base64url');
     const inserted = await database.query(`
       WITH eligible AS (
-        SELECT id FROM siae_hra.users WHERE id = $2 AND active AND password_hash = $5 AND role = $6 FOR SHARE
+        SELECT id FROM siae_hra.users WHERE id = $2 AND deleted_at IS NULL AND password_hash = $5 AND role = $6
+          AND siae_hra.effective_access(active, access_start_date, access_end_date, $7::date) FOR SHARE
       ), previous AS (
         UPDATE siae_hra.sessions SET revoked_at = now()
         WHERE token_hash = $4 AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM eligible)
       )
       INSERT INTO siae_hra.sessions (token_hash, user_id, expires_at)
       SELECT $1, id, now() + $3::integer * interval '1 second' FROM eligible
-    `, [digest('session:' + token), user.id, ttl, tokenHash(request), user.password_hash, user.role]);
+    `, [digest('session:' + token), user.id, ttl, tokenHash(request), user.password_hash, user.role, sessions.today()]);
     if (!inserted.rowCount) {
       response.status(401).json(invalid);
       return;
@@ -146,15 +147,17 @@ export function authRouter(database: Pool, sessions: ReturnType<typeof createSes
 
   router.post('/logout', async (request, response) => {
     const hash = tokenHash(request);
-    if (!hash) {
+    if (!hash || !(await sessions.read(request))) {
+      response.clearCookie(cookieName, cookieOptions);
       response.status(401).json(unauthenticated);
       return;
     }
     const { rows: [user] } = await database.query<SessionUser>(`
       UPDATE siae_hra.sessions s SET revoked_at = now() FROM siae_hra.users u
       WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND s.user_id = u.id
+        AND siae_hra.effective_access(u.active, u.access_start_date, u.access_end_date, $2::date)
       RETURNING u.id, u.username, u.role
-    `, [hash]);
+    `, [hash, sessions.today()]);
     response.clearCookie(cookieName, cookieOptions);
     if (!user) {
       response.status(401).json(unauthenticated);
