@@ -17,17 +17,17 @@
     </form>
     <div class="users-table">
       <table>
-        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Inicio</th><th>Vencimiento</th><th>Vigencia</th><th>Estado efectivo</th><th>Acciones</th></tr></thead>
         <tbody>
           @for (user of users(); track user.id) {
-            <tr><td>{{ user.displayName }}</td><td>{{ user.username }}</td><td>{{ labels[user.role] }}</td><td>{{ user.active ? 'Activo' : 'Inactivo' }}</td>
+            <tr><td>{{ user.displayName }}</td><td>{{ user.username }}</td><td>{{ labels[user.role] }}</td><td>{{ user.accessStartDate }}</td><td>{{ user.accessEndDate ?? 'Sin vencimiento' }}</td><td>{{ user.accessEndDate ? 'Temporal' : 'Indefinido' }}</td><td>{{ user.accessStatus }}</td>
               <td><div class="users-actions">
                 <button type="button" class="secondary" (click)="inspect(user.id, 'detail')" [disabled]="busy()"><app-icon name="view" /> Ver</button>
                 <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()"><app-icon name="edit" /> Editar</button>
                 <button type="button" class="secondary" (click)="toggle(user)" [disabled]="busy() || user.id === me()?.id"><app-icon name="confirm" /> {{ user.active ? 'Desactivar' : 'Activar' }}</button>
                 <button type="button" class="danger" (click)="remove(user)" [disabled]="busy() || user.id === me()?.id"><app-icon name="remove" /> Eliminar</button>
               </div></td></tr>
-          } @empty { @if (!busy() && !error()) { <tr><td colspan="5">No hay registros.</td></tr> } }
+          } @empty { @if (!busy() && !error()) { <tr><td colspan="8">No hay registros.</td></tr> } }
         </tbody>
       </table>
     </div>
@@ -38,7 +38,10 @@
       <div><dt>Nombre</dt><dd>{{ user.displayName }}</dd></div>
       <div><dt>Usuario</dt><dd>{{ user.username }}</dd></div>
       <div><dt>Rol</dt><dd>{{ labels[user.role] }}</dd></div>
-      <div><dt>Estado</dt><dd>{{ user.active ? 'Activo' : 'Inactivo' }}</dd></div>
+      <div><dt>Inicio</dt><dd>{{ user.accessStartDate }}</dd></div>
+      <div><dt>Vencimiento</dt><dd>{{ user.accessEndDate ?? 'Sin vencimiento' }}</dd></div>
+      <div><dt>Vigencia</dt><dd>{{ user.accessEndDate ? 'Temporal' : 'Indefinido' }}</dd></div>
+      <div><dt>Estado efectivo</dt><dd>{{ user.accessStatus }}</dd></div>
     </dl>
     <div class="users-actions">
       <button type="button" (click)="inspect(user.id, 'edit')" [disabled]="busy()"><app-icon name="edit" /> Editar</button>
@@ -47,7 +50,7 @@
     }
   } @else {
     <h2>{{ selected() ? 'Editar registro' : 'Nuevo registro' }}</h2>
-    <form (submit)="save($event)">
+    <form (submit)="save($event)" (reset)="resetPeriod()">
       <div class="users-fields">
         <div><label for="users-name">Nombres y apellidos</label><input id="users-name" name="displayName" [value]="selected()?.displayName ?? ''" maxlength="120" required></div>
         <div><label for="users-username">Usuario</label><input id="users-username" name="username" [value]="selected()?.username ?? ''" maxlength="64" pattern="[A-Za-z0-9_.-]+" [readOnly]="!!selected()" required></div>
@@ -56,6 +59,27 @@
         </select></div>
         <div><label for="users-password">{{ selected() ? 'Contraseña nueva (opcional)' : 'Contraseña inicial' }}</label>
           <input id="users-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" [required]="!selected()"></div>
+      </div>
+      <h3><app-icon name="calendarClock" /> Vigencia de acceso al sistema</h3>
+      <div class="users-fields">
+        <div><label for="users-access-type">Tipo de acceso</label>
+          <select id="users-access-type" #accessTypeInput [value]="accessType()"
+            (change)="accessType.set(accessTypeInput.value === 'indefinite' ? 'indefinite' : 'temporary')">
+            <option value="temporary">Temporal</option><option value="indefinite">Indefinido</option>
+          </select>
+        </div>
+        <div><label for="users-access-start">Fecha de inicio de acceso</label>
+          <input id="users-access-start" name="accessStartDate" type="date" #startInput
+            [attr.value]="accessStart()" [value]="accessStart()" (input)="accessStart.set(startInput.value)" required>
+        </div>
+        <div><label for="users-access-end">Fecha de vencimiento</label>
+          <input id="users-access-end" name="accessEndDate" type="date" #endInput
+            [min]="accessStart()" [value]="accessEnd()" (input)="accessEnd.set(endInput.value)"
+            [disabled]="accessType() === 'indefinite'" [required]="accessType() === 'temporary'">
+        </div>
+        <div><label for="users-access-duration"><app-icon name="calendarCheck" /> Duración en días calendario</label>
+          <output id="users-access-duration" for="users-access-start users-access-end">{{ duration() }}</output>
+        </div>
       </div>
       <div class="users-actions">
         <button type="submit" [disabled]="busy()"><app-icon name="save" /> {{ selected() ? 'Guardar cambios' : 'Guardar registro' }}</button>

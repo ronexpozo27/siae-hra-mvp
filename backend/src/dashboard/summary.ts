@@ -38,7 +38,7 @@ const aggregate = `
     LEFT JOIN siae_hra.daily_discharges d ON d.day = w.today - n
   )
   SELECT p.patients, p.admitted, p.discharged,
-    (SELECT count(*)::int FROM siae_hra.users WHERE active AND deleted_at IS NULL) AS "activeUsers",
+    (SELECT count(*)::int FROM siae_hra.users WHERE deleted_at IS NULL AND siae_hra.effective_access(active, access_start_date, access_end_date, $1::date)) AS "activeUsers",
     jsonb_build_object('mild', p.mild, 'moderate', p.moderate, 'severe', p.severe) AS severity,
     jsonb_build_object('insured', p.insured, 'uninsured', p.uninsured,
       'unknown', p.patients - p.insured - p.uninsured) AS insurance,
@@ -52,9 +52,9 @@ const aggregate = `
   FROM patient_totals p CROSS JOIN audit_totals a
 `;
 
-export async function dashboardSummary(pool: Pool, simulatorHealth: () => Promise<HealthStatus>): Promise<DashboardSummary> {
+export async function dashboardSummary(pool: Pool, simulatorHealth: () => Promise<HealthStatus>, today: string): Promise<DashboardSummary> {
   const [metrics, postgres, redis, simulator] = await Promise.allSettled([
-    pool.query<DashboardMetrics>(aggregate).then(result => result.rows[0]),
+    pool.query<DashboardMetrics>(aggregate, [today]).then(result => result.rows[0]),
     pool.query('SELECT 1'),
     checkRedis(),
     simulatorHealth(),

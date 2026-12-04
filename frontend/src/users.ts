@@ -1,10 +1,12 @@
 import { UiIcon } from './ui-icon';
-import { Component, inject, signal } from '@angular/core';
+import { limaDate } from '../../backend/src/auth/access-period';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { roleLabels, type Role } from '../../backend/src/access/modules';
 import { SessionService } from './session.service';
 
-type User = { id: string; username: string; displayName: string; role: Role; active: boolean };
+type User = { id: string; username: string; displayName: string; role: Role; active: boolean;
+  accessStartDate: string; accessEndDate: string | null; accessStatus: string };
 type Mode = 'list' | 'create' | 'detail' | 'edit';
 
 @Component({ imports: [UiIcon], templateUrl: './users.html' })
@@ -14,6 +16,21 @@ export class UsersComponent {
   private query = new URLSearchParams();
   readonly roles = Object.keys(roleLabels) as Role[];
   readonly labels = roleLabels;
+  readonly accessType = signal<'temporary' | 'indefinite'>('temporary');
+  readonly accessStart = signal(limaDate());
+  readonly accessEnd = signal('');
+  readonly duration = computed(() => {
+    if (this.accessType() === 'indefinite') return 'Indefinida';
+    const days = (Date.parse(this.accessEnd()) - Date.parse(this.accessStart())) / 86_400_000 + 1;
+    return days > 0 ? String(days) : '—';
+  });
+
+  resetPeriod(): void {
+    this.accessStart.set(limaDate());
+    this.accessEnd.set('');
+    this.accessType.set('temporary');
+  }
+
   readonly me = this.session.user;
   readonly mode = signal<Mode>('create');
   readonly selected = signal<User | null>(null);
@@ -23,6 +40,7 @@ export class UsersComponent {
   readonly notice = signal('');
 
   create(): void {
+    this.resetPeriod();
     this.mode.set('create');
     this.selected.set(null);
     this.error.set('');
@@ -56,6 +74,9 @@ export class UsersComponent {
     const result = await this.request<{ user: User }>('/' + id, 'GET');
     if (result) {
       this.selected.set(result.user);
+      this.accessType.set(result.user.accessEndDate === null ? 'indefinite' : 'temporary');
+      this.accessStart.set(result.user.accessStartDate);
+      this.accessEnd.set(result.user.accessEndDate ?? '');
       this.mode.set(mode);
     }
   }
@@ -65,13 +86,18 @@ export class UsersComponent {
     const element = event.currentTarget as HTMLFormElement;
     const form = new FormData(element);
     const password = String(form.get('password') ?? '');
-    const input: Record<string, unknown> = { displayName: form.get('displayName'), role: form.get('role') };
+    const input: Record<string, unknown> = {
+      displayName: form.get('displayName'), role: form.get('role'),
+      accessStartDate: form.get('accessStartDate'),
+      accessEndDate: this.accessType() === 'temporary' ? form.get('accessEndDate') : null,
+    };
     const selected = this.selected();
     if (!selected) input['username'] = form.get('username');
     if (password) input['password'] = password;
     const result = await this.request<{ user: User }>(selected ? '/' + selected.id : '', selected ? 'PATCH' : 'POST', input);
     if (!result) return;
-    if (selected?.id === this.me()?.id && password) {
+    if (selected && selected.id === this.me()?.id && (password || selected.accessStartDate !== result.user.accessStartDate
+      || selected.accessEndDate !== result.user.accessEndDate)) {
       await this.returnToLogin();
       return;
     }

@@ -281,9 +281,14 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
               document.querySelector('#users-name').value = 'Cuenta ficticia';
               document.querySelector('#users-username').value = ${JSON.stringify(fixture)};
               document.querySelector('#users-password').value = ${JSON.stringify(password)};
-              document.querySelector('.users-panel form').requestSubmit();
+              const type = document.querySelector('#users-access-type');
+              type.value = 'indefinite';
+              type.dispatchEvent(new Event('change'));
+
             })()
           `);
+          await waitFor(() => ui.evaluate('document.querySelector("#users-access-end").disabled'), 'vencimiento deshabilitado para acceso indefinido');
+          await ui.evaluate('document.querySelector(".users-panel form").requestSubmit()');
           await waitFor(() => ui.evaluate('document.querySelector(".users-panel [role=status]")?.textContent.includes("Registro guardado")'), 'alta desde Angular');
           await ui.evaluate('Array.from(document.querySelectorAll(".users-panel button")).find(button => button.textContent.includes("Ver usuarios")).click()');
           await waitFor(() => ui.evaluate(`document.querySelector(".users-table")?.textContent.includes(${JSON.stringify(fixture)})`), 'listado de usuarios');

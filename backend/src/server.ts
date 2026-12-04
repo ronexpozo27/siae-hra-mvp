@@ -22,10 +22,10 @@ import { dashboardSummary } from './dashboard/summary';
 
 const frontendPath = resolve(__dirname, '../frontend/browser');
 
-export function createApp(lookup = configuredIdentityLookup(), profiles = createPatientProfiles(), simulator = createSimulatorClient()) {
+export function createApp(lookup = configuredIdentityLookup(), profiles = createPatientProfiles(), simulator = createSimulatorClient(), clock = () => new Date()) {
   const app = express();
   const database = createDatabasePool();
-  const sessions = createSessions(database);
+  const sessions = createSessions(database, clock);
   const audit = createAuditRecorder(database, sessions.configured ? sessions.digest : undefined);
   database.on('error', () => console.error('Conexión inactiva de PostgreSQL interrumpida.'));
 
@@ -50,7 +50,7 @@ export function createApp(lookup = configuredIdentityLookup(), profiles = create
   });
 
   app.get('/api/v1/dashboard/summary', authorizeRole(sessions, 'ADMIN_TI'), async (_request, response) => {
-    response.json(await dashboardSummary(database, () => simulator.health()));
+    response.json(await dashboardSummary(database, () => simulator.health(), sessions.today()));
   });
 
   app.use('/api/v1/auth', audit('auth'), authRouter(database, sessions));
