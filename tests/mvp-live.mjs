@@ -207,11 +207,13 @@ async function validate(applicationEnv, simulatorEnv) {
     const { records } = (await hit(base + '/records', 200, { cookie: doctor })).body;
     const found = records.find(record => record.dni === dni);
     if (found) await hit(base + '/records/' + found.id, 200, { method: 'PATCH', cookie: doctor, data: { available: true, data } });
-    else await post(base + '/records', 201, doctor, { dni, available: true, data });
-    const first = (await post(base + '/query', 200, nurse, { dni })).body;
+    else await post(base + '/records', 201, doctor, { dni, available: true, data, ...(service === 'img' ? { modality: 'eco' } : {}) });
+    const request = service === 'img' ? { dni, modalities: ['eco'] } : { dni };
+    const first = (await post(base + '/query', 200, nurse, request)).body;
     assert.equal(first.simulated, true);
-    assert.deepEqual(first.data, data);
-    assert.deepEqual((await post(base + '/query', 200, nurse, { dni })).body, first);
+    if (service === 'img') assert.deepEqual(first.results[0].data.reports, data.reports);
+    else assert.deepEqual(first.data, data);
+    assert.deepEqual((await post(base + '/query', 200, nurse, request)).body, first);
   }
   const recipeBase = '/prescriptions';
   const recipe = (await post(recipeBase, 201, nurse, {
@@ -268,7 +270,12 @@ async function validate(applicationEnv, simulatorEnv) {
   assert.equal(remote.records[0].id, updated.externalId);
   assert.equal(remote.records[0].quantity, 4);
   assert.deepEqual(remote.pending, []);
-  for (const [service, data] of Object.entries(profiles)) assert.deepEqual((await post('/services/' + service + '/query', 200, nurseAgain, { dni })).body.data, data);
+  for (const [service, data] of Object.entries(profiles)) {
+    const request = service === 'img' ? { dni, modalities: ['eco'] } : { dni };
+    const response = (await post('/services/' + service + '/query', 200, nurseAgain, request)).body;
+    if (service === 'img') assert.deepEqual(response.results[0].data.reports, data.reports);
+    else assert.deepEqual(response.data, data);
+  }
   const revived = (await hit('/patients/' + patient.id, 200, { cookie: nurseAgain })).body.patient;
   assert.deepEqual(revived.profiles.hc.data, profiles.hc);
   assert.deepEqual(revived.profiles.insurance.data, profiles.insurance);

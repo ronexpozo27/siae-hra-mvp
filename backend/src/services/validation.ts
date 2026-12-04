@@ -1,5 +1,5 @@
 import { object } from '../identity/provider';
-import { catalog, type ProfileInput, type Service } from './types';
+import { catalog, imageModalities, type ImageModality, type ProfileInput, type Service } from './types';
 
 const groups = {
   hc: { key: 'attentions', fields: ['type'] },
@@ -54,6 +54,15 @@ function validLabPanel(value: unknown): boolean {
     }
   }
   return true;
+}
+
+export function isImageModality(value: unknown): value is ImageModality {
+  return typeof value === 'string' && Object.hasOwn(imageModalities, value);
+}
+
+export function readImageModalities(value: unknown): ImageModality[] | undefined {
+  if (Array.isArray(value) && value.length && value.length <= 4
+    && value.every(isImageModality) && new Set(value).size === value.length) return value;
 }
 
 export const imageAsset = /^(organamnist|breastmnist|pneumoniamnist|rm-sim)-(00[1-9]|01[0-9]|02[0-5])\.png$/;

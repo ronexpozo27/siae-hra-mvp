@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { object, validDni } from '../identity/provider';
-import type { Profile, ProfileInput, Service } from './types';
-import { imageAsset, parseProfile } from './validation';
+import { imageModalities, type ImageModality, type ImageResult, type Profile, type ProfileInput, type Service } from './types';
+import { imageAsset, isImageModality, parseProfile } from './validation';
 import { isOrderStatus, type Destination, type OrderStatus } from '../orders/types';
 import type { PharmacyChange, PharmacyFields } from '../pharmacy/types';
 import { cloudRunIdentity } from './cloud-run-identity';
@@ -44,13 +44,14 @@ function profile<S extends Service>(service: S, value: unknown): Profile<S> {
   return { ...parsed, simulated: true, version };
 }
 
-type RemoteRecord = Profile & { id: string; subjectKey: string };
+type RemoteRecord = Profile & { id: string; subjectKey: string; modality?: ImageModality | '' };
 
 function record(service: Service, value: unknown): RemoteRecord {
   const row = object(value);
   if (typeof row?.id !== 'string' || !recordId.test(row.id)
     || typeof row.subjectKey !== 'string' || !/^[0-9a-f]{64}$/.test(row.subjectKey)) throw new SimulatorError();
-  return { ...profile(service, value), id: row.id, subjectKey: row.subjectKey };
+  const modality = service === 'img' && (row.modality === '' || isImageModality(row.modality)) ? row.modality : undefined;
+  return { ...profile(service, value), id: row.id, subjectKey: row.subjectKey, ...(modality !== undefined ? { modality } : {}) };
 }
 
 function pharmacyRecord(value: unknown, key: string) {
@@ -110,6 +111,20 @@ export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) 
       if (!Buffer.isBuffer(bytes)) throw new SimulatorError();
       return bytes;
     },
+    async queryImages(dni: string, modalities: ImageModality[]): Promise<ImageResult[]> {
+      const key = subjectKey(dni);
+      if (!key) throw new SimulatorError();
+      const response = object(await request('img', '/query', 'POST', { subjectKey: key, modalities }));
+      if (response?.simulated !== true || !Array.isArray(response.results)
+        || response.results.length !== modalities.length) throw new SimulatorError();
+      return response.results.map((entry, index) => {
+        const modality = modalities[index];
+        if (object(entry)?.modality !== modality) throw new SimulatorError();
+        const parsed = profile('img', entry);
+        if (parsed.available && parsed.data.image?.dataset !== imageModalities[modality].dataset) throw new SimulatorError();
+        return { ...parsed, modality };
+      });
+    },
     async query<S extends Service>(service: S, dni: string): Promise<Profile<S>> {
       const key = subjectKey(dni);
       if (!key) throw new SimulatorError();
@@ -120,10 +135,10 @@ export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) 
       if (result?.simulated !== true || !Array.isArray(result.records)) throw new SimulatorError();
       return result.records.map(value => record(service, value));
     },
-    async create(service: Service, dni: string, input: ProfileInput): Promise<RemoteRecord> {
+    async create(service: Service, dni: string, input: ProfileInput, modality?: ImageModality): Promise<RemoteRecord> {
       const key = subjectKey(dni);
       if (!key) throw new SimulatorError();
-      return record(service, await request(service, '/records', 'POST', { ...input, subjectKey: key }));
+      return record(service, await request(service, '/records', 'POST', { ...input, subjectKey: key, ...(modality ? { modality } : {}) }));
     },
     async manage(service: Service, id: string, method: 'GET' | 'PATCH' | 'DELETE', input?: ProfileInput): Promise<RemoteRecord> {
       if (!recordId.test(id)) throw new SimulatorError(400);

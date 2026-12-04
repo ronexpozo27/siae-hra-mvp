@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { modules } from '../../backend/src/access/modules';
-import { catalog, type ClinicalHistory, type ImageReference, type LabPanel, type ServiceData, type Consultation, type Outcome, type Profile, type Service, type SimulatedRecord } from '../../backend/src/services/types';
+import { catalog, imageModalities, type ImageModality, type ImageResult, type ClinicalHistory, type ImageReference, type LabPanel, type ServiceData, type Consultation, type Outcome, type Profile, type Service, type SimulatedRecord } from '../../backend/src/services/types';
 import { ClinicalHistoryComponent } from './clinical-history';
 import { ImageStudyComponent } from './image-study';
 import { LabResultsComponent } from './lab-results';
@@ -33,7 +33,10 @@ type Edited = { type: 'record'; mode: 'read' | 'edit' | 'create'; record?: Simul
   imports: [DatePipe, ClinicalHistoryComponent, LabResultsComponent, ImageStudyComponent],
   styles: `.external-editor { width: min(760px, 95vw); max-height: 90vh; overflow: auto;
     border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; color: #163449; }
-    .external-editor::backdrop { background: #16344966; }`,
+    .external-editor::backdrop { background: #16344966; }
+    .image-modalities { margin-top: 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .image-modalities label { display: block; margin-block: 4px; }
+    .image-modalities input { width: auto; margin-inline-end: 6px; }`,
 })
 export class ExternalServicesComponent {
   private readonly router = inject(Router);
@@ -43,9 +46,13 @@ export class ExternalServicesComponent {
   readonly title = modules.find(module => module.id === this.service)?.label;
   readonly layout = layouts[this.service];
   readonly queryLabel = this.service === 'hc' ? 'Buscar historial por DNI' : this.service === 'insurance'
-    ? 'Consultar seguro por DNI' : 'Buscar resultado por DNI';
+    ? 'Consultar seguro por DNI' : this.service === 'img' ? 'Buscar imágenes por DNI' : 'Buscar resultado por DNI';
   readonly view = signal<View>('query');
   readonly result = signal<(Profile & { patient: string | null }) | null>(null);
+  readonly imageOptions = Object.keys(imageModalities) as ImageModality[];
+  readonly imageModalities = imageModalities;
+  readonly selectedModalities = signal<ImageModality[]>([]);
+  readonly imageResults = signal<ImageResult[]>([]);
   readonly consultations = signal<Consultation[]>([]);
   readonly records = signal<SimulatedRecord[]>([]);
   readonly busy = signal(false);
@@ -75,6 +82,8 @@ export class ExternalServicesComponent {
   }
 
   async show(view: View): Promise<void> {
+    if (this.view() !== view) this.selectedModalities.set([]);
+    this.imageResults.set([]);
     this.view.set(view);
     this.result.set(null);
     this.error.set('');
@@ -90,10 +99,35 @@ export class ExternalServicesComponent {
     }
   }
 
+  setModality(modality: ImageModality, checked: boolean): void {
+    this.selectedModalities.update(current => checked ? [...current, modality] : current.filter(item => item !== modality));
+    this.imageResults.set([]);
+  }
+
+  selectAllImages(checked: boolean): void {
+    this.selectedModalities.set(checked ? this.imageOptions : []);
+    this.imageResults.set([]);
+  }
+
+  clearImages(form: HTMLFormElement): void {
+    form.reset();
+    this.selectAllImages(false);
+    this.error.set('');
+  }
+
   async search(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     this.result.set(null);
     const form = new FormData(event.currentTarget as HTMLFormElement);
+    if (this.service === 'img') {
+      this.imageResults.set([]);
+      const dni = form.get('dni');
+      const modalities = this.imageOptions.filter(modality => this.selectedModalities().includes(modality));
+      if (typeof dni !== 'string' || !/^[0-9]{8}$/.test(dni) || !modalities.length) return;
+      const response = await this.request<{ results: ImageResult[] }>('/query', 'POST', { dni, modalities });
+      this.imageResults.set(response?.results ?? []);
+      return;
+    }
     this.result.set(await this.request<Profile & { patient: string | null }>('/query', 'POST', { dni: form.get('dni') }) ?? null);
   }
 
@@ -141,7 +175,7 @@ export class ExternalServicesComponent {
       const data = !available ? null : this.layout.key ? { [this.layout.key]: rows } : rows[0];
       saved = edited.record
         ? await this.request('/records/' + edited.record.id, 'PATCH', { available, data })
-        : await this.request('/records', 'POST', { dni: form.get('dni'), available, data });
+        : await this.request('/records', 'POST', { dni: form.get('dni'), available, data, ...(this.service === 'img' ? { modality: form.get('modality') } : {}) });
     }
     if (saved) {
       this.close();

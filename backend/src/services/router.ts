@@ -5,8 +5,8 @@ import { requestHasTrustedOrigin } from '../auth/router';
 import { auditOutcome, auditReference } from '../audit/recorder';
 import { object, validDni } from '../identity/provider';
 import { createSimulatorClient, recordId, SimulatorError, subjectKey } from './client';
-import type { Consultation, Outcome, Profile, Service, SimulatedRecord } from './types';
-import { parseProfile } from './validation';
+import type { Consultation, ImageResult, Outcome, Profile, Service, SimulatedRecord } from './types';
+import { isImageModality, parseProfile, readImageModalities } from './validation';
 
 const outcomes: Outcome[] = ['Disponible', 'No disponible', 'Error de integración'];
 const consultationColumns = `c.id, c.created_at AS "createdAt", p.dni,
@@ -51,15 +51,24 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
   });
 
   router.post('/query', async (request, response) => {
-    const document = dni(input(request.body, ['dni']).dni);
+    const json = input(request.body, service === 'img' ? ['dni', 'modalities'] : ['dni']);
+    const document = dni(json.dni);
+    const modalities = service === 'img' ? readImageModalities(json.modalities) : undefined;
+    if (service === 'img' && !modalities) {
+      response.status(400).json({ error: 'Selecciona al menos una modalidad válida, sin repetir.' });
+      return;
+    }
     const actor = response.locals.user as SessionUser;
     const { rows: [patient] } = await pool.query<{ id: string; name: string }>(`
       SELECT id, names || ' ' || surnames AS name FROM siae_hra.patients
       WHERE dni = $1 AND deleted_at IS NULL
     `, [document]);
-    let result: Profile | undefined;
+    let result: Profile | { simulated: true; results: ImageResult[]; available: boolean } | undefined;
     try {
-      result = await client.query(service, document);
+      if (modalities) {
+        const results = await client.queryImages(document, modalities);
+        result = { simulated: true, results, available: results.some(item => item.available) };
+      } else result = await client.query(service, document);
     } catch (error) {
       if (!(error instanceof SimulatorError)) throw error;
     }
@@ -86,7 +95,8 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
     }
     if (!result) throw new SimulatorError();
     auditOutcome(response, result.available ? 'available' : 'absent');
-    response.json({ ...result, patient: patient?.name ?? null });
+    if ('results' in result) response.json({ simulated: true, results: result.results });
+    else response.json({ ...result, patient: patient?.name ?? null });
   });
 
   router.get('/consultations', async (request, response) => {
@@ -151,12 +161,14 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
     response.json({ simulated: true, records: records.map(record => present(record, documents)) });
   });
   router.post('/records', async (request, response) => {
-    const json = input(request.body, ['dni', 'available', 'data']);
+    const json = input(request.body, ['dni', 'available', 'data', ...(service === 'img' ? ['modality'] : [])]);
     const document = dni(json.dni);
     const profile = parseProfile(service, json.available, json.data === undefined ? null : json.data, true);
     if (!profile) throw new SimulatorError(400);
     const documents = await registeredDocuments();
-    const created = await client.create(service, document, profile);
+    const modality = json.modality;
+    if (modality !== undefined && !isImageModality(modality)) throw new SimulatorError(400);
+    const created = await client.create(service, document, profile, modality);
     auditReference(response, created.id);
     response.status(201).json(present(created, documents));
   });

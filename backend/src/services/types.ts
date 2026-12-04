@@ -29,6 +29,16 @@ export type LabPanel = {
   groups: { name: string; rows: { exam: string; result: string; unit: string }[] }[];
 };
 
+export const imageModalities = {
+  tac: { label: 'Tomografías (TAC)', dataset: 'organamnist' },
+  eco: { label: 'Ecografías', dataset: 'breastmnist' },
+  rx: { label: 'Radiografías', dataset: 'pneumoniamnist' },
+  rm: { label: 'Resonancias magnéticas', dataset: 'figshare-brain-mri' },
+} as const;
+
+export type ImageModality = keyof typeof imageModalities;
+export type ImageResult = Profile<'img'> & { modality: ImageModality };
+
 export type ImageReference = {
   code: string;
   dataset: 'organamnist' | 'breastmnist' | 'pneumoniamnist' | 'figshare-brain-mri';
@@ -45,7 +55,7 @@ export type ServiceData = {
 export type ProfileInput<S extends Service = Service> =
   { available: true; data: ServiceData[S] } | { available: false; data: null };
 export type Profile<S extends Service = Service> = ProfileInput<S> & { simulated: true; version: number };
-export type SimulatedRecord = Profile & { id: string; dni: string | null };
+export type SimulatedRecord = Profile & { id: string; dni: string | null; modality?: ImageModality | '' };
 export type Outcome = 'Disponible' | 'No disponible' | 'Error de integración';
 export type Consultation = {
   id: string;

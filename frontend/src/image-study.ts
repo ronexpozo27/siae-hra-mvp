@@ -11,9 +11,11 @@ const medmnist = { label: 'MedMNIST+', url: 'https://doi.org/10.5281/zenodo.1051
     @let url = '/api/v1/services/img/assets/' + study.asset;
     <figure>
       <img [src]="url" [alt]="reference.modality" width="128" height="128">
-      <div class="users-actions"><button type="button" class="secondary" (click)="viewer.showModal()">Ampliar imagen</button></div>
+      <div class="users-actions"><button type="button" class="secondary" (click)="viewer.showModal()">Ver imagen</button></div>
       <figcaption>
-        {{ study.code }} · {{ reference.modality }}.
+        {{ study.code }} · {{ reference.modality }}.<br>
+        Región anatómica: {{ reference.region }}.
+        @if (date()) { Fecha simulada: <time [attr.datetime]="date()">{{ date() }}</time>. }<br>
         Imagen de referencia de <a [href]="reference.source.url" target="_blank" rel="noopener noreferrer">{{ reference.source.label }}</a>,
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
         No corresponde al DNI consultado.
@@ -35,11 +37,12 @@ const medmnist = { label: 'MedMNIST+', url: 'https://doi.org/10.5281/zenodo.1051
 })
 export class ImageStudyComponent {
   readonly image = input.required<ImageReference>();
+  readonly date = input('');
   readonly datasets = {
-    organamnist: { modality: 'Tomografía abdominal axial de OrganAMNIST', source: medmnist },
-    breastmnist: { modality: 'Ecografía mamaria de BreastMNIST', source: medmnist },
-    pneumoniamnist: { modality: 'Radiografía de tórax de PneumoniaMNIST', source: medmnist },
-    'figshare-brain-mri': { modality: 'Resonancia magnética cerebral',
+    organamnist: { modality: 'Tomografía axial (TAC)', region: 'Abdomen', source: medmnist },
+    breastmnist: { modality: 'Ecografía', region: 'Mama', source: medmnist },
+    pneumoniamnist: { modality: 'Radiografía', region: 'Tórax', source: medmnist },
+    'figshare-brain-mri': { modality: 'Resonancia magnética', region: 'Cerebro',
       source: { label: 'Jun Cheng · Figshare', url: 'https://doi.org/10.6084/m9.figshare.1512427.v8' } },
   };
 }

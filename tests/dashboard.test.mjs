@@ -58,10 +58,10 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
     ] },
   ] };
   const imageReferences = {
-    '00000011': { code: 'IMG-SIM-001', dataset: 'organamnist', asset: 'organamnist-001.png' },
-    '00000012': { code: 'IMG-SIM-026', dataset: 'breastmnist', asset: 'breastmnist-001.png' },
-    '00000013': { code: 'IMG-SIM-051', dataset: 'pneumoniamnist', asset: 'pneumoniamnist-001.png' },
-    '00000014': { code: 'RM-SIM-001', dataset: 'figshare-brain-mri', asset: 'rm-sim-001.png' },
+    tac: { code: 'IMG-SIM-001', dataset: 'organamnist', asset: 'organamnist-001.png' },
+    eco: { code: 'IMG-SIM-026', dataset: 'breastmnist', asset: 'breastmnist-001.png' },
+    rx: { code: 'IMG-SIM-051', dataset: 'pneumoniamnist', asset: 'pneumoniamnist-001.png' },
+    rm: { code: 'RM-SIM-001', dataset: 'figshare-brain-mri', asset: 'rm-sim-001.png' },
   };
   const { app, closeDatabase } = createApp(undefined, async dni => {
     profileCalls.push(dni);
@@ -71,17 +71,18 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       hc: { status: 'available', data: clinicalHistory } };
   }, {
     list: async () => [],
+    queryImages: async (_dni, modalities) => modalities.map(modality => ({
+      modality, available: true, simulated: true, version: 1, data: {
+        image: imageReferences[modality],
+        reports: [{ date: '2025-05-12', study: 'Estudio simulado', report: 'Informe ficticio A' }],
+      },
+    })),
     image: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jkXQAAAAASUVORK5CYII=', 'base64'),
     query: async (service, dni) => service === 'hc' && dni === '00000001'
       ? { available: true, simulated: true, version: 1, data: clinicalHistory }
       : service === 'lab' && dni === '00000011'
         ? { available: true, simulated: true, version: 1, data: { panel: labPanel, results: [] } }
-        : service === 'img' && imageReferences[dni]
-          ? { available: true, simulated: true, version: 1, data: {
-            image: imageReferences[dni],
-            reports: [{ date: '2025-05-12', study: 'Tomografía simulada', report: 'Informe ficticio A' }],
-          } }
-          : { available: false, simulated: true, version: 1, data: null },
+        : { available: false, simulated: true, version: 1, data: null },
   });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
@@ -336,19 +337,32 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("00000002")'), false);
         await navigate('/imagenes');
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de Imágenes');
-        for (const [dni, { code }] of Object.entries(imageReferences)) {
-          await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = '
-            + JSON.stringify(dni) + '; field.form.requestSubmit(); })()');
-          await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-image-study img")?.naturalWidth)'), 'PNG de referencia cargado');
-          const reference = await ui.evaluate('document.querySelector("app-image-study").textContent');
-          const source = dni === '00000014' ? 'Jun Cheng · Figshare' : 'MedMNIST+';
-          for (const label of [code, source, 'CC BY 4.0', 'No corresponde al DNI']) assert.ok(reference.includes(label));
-          await ui.evaluate('document.querySelector("app-image-study figure button").click()');
-          await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-image-study dialog[open] img")?.naturalWidth)'), 'imagen ampliada');
-          assert.ok(await ui.evaluate('document.querySelector("app-image-study dialog[open] img").getBoundingClientRect().width > 128'));
-          await ui.evaluate('document.querySelector("app-image-study dialog button").click()');
-          assert.equal(await ui.evaluate('Boolean(document.querySelector("app-image-study dialog[open]"))'), false);
+        const submit = 'document.querySelector("#service-dni").form.querySelector("button[type=submit]")';
+        const setImageDni = value => ui.evaluate('(() => { const f = document.querySelector("#service-dni"); f.value = '
+          + JSON.stringify(value) + '; f.dispatchEvent(new Event("input", { bubbles: true })); })()');
+        await setImageDni('00000011');
+        assert.equal(await ui.evaluate(submit + '.disabled'), true);
+        assert.equal(await ui.evaluate('document.querySelectorAll(".image-modalities input:checked").length'), 0);
+        await ui.evaluate('document.querySelector(".image-modalities input").click()');
+        await setImageDni('00000');
+        assert.equal(await ui.evaluate(submit + '.disabled'), true);
+        await setImageDni('00000011');
+        await waitFor(() => ui.evaluate(submit + '.disabled === false'), 'búsqueda de imágenes habilitada');
+        await ui.evaluate(submit + '.click()');
+        await waitFor(() => ui.evaluate('document.querySelectorAll("app-image-study").length === 4'), 'cuatro imágenes');
+        for (const [index, { code }] of Object.values(imageReferences).entries()) {
+          const study = 'document.querySelectorAll("app-image-study")[' + index + ']';
+          await waitFor(() => ui.evaluate(study + '.querySelector("figure img").naturalWidth > 0'), 'imagen de referencia cargada');
+          const reference = await ui.evaluate(study + '.textContent');
+          for (const label of [code, 'CC BY 4.0', 'No corresponde al DNI', '2025-05-12', 'Región anatómica']) assert.ok(reference.includes(label));
+          await ui.evaluate(study + '.querySelector("figure button").click()');
+          await waitFor(() => ui.evaluate(study + '.querySelector("dialog[open] img")?.naturalWidth > 0'), 'imagen ampliada');
+          assert.ok(await ui.evaluate(study + '.querySelector("dialog[open] img").getBoundingClientRect().width > 128'));
+          await ui.evaluate(study + '.querySelector("dialog button").click()');
         }
+        await ui.evaluate('document.querySelector("#service-dni").form.querySelector("button[type=button]").click()');
+        await waitFor(() => ui.evaluate('!document.querySelector("#service-dni").value && !document.querySelector("app-image-study")'), 'formulario de imágenes limpio');
+        assert.equal(await ui.evaluate('document.querySelectorAll(".image-modalities input:checked").length'), 0);
       }
 
       await ui.evaluate('document.querySelector(".sidebar button").click()');
