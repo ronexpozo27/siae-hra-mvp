@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { createApp } from '../dist/backend/server.js';
 import { configuredIdentityLookup, createEndpointLookup } from '../dist/backend/identity/lookup.js';
+import { createProviderLookup } from '../dist/backend/identity/selection.js';
 import { createPatientProfiles } from '../dist/backend/patients/profiles.js';
 import { createDatabasePool } from '../dist/backend/infrastructure.js';
 import { hashPassword } from '../dist/backend/auth/passwords.js';
@@ -49,7 +50,11 @@ test('T008: pacientes, permisos, procedencia e integridad', { timeout: 15000 }, 
   const endpoint = createEndpointLookup(async dni => ({ kind: 'found', identity: {
     dni, names: 'Persona Ficticia', surnames: 'Rama Ejemplo', source: 'RENIEC',
   } }));
-  const { app, closeDatabase } = createApp((dni, observe) => (dni === endpointDni ? endpoint : legacy)(dni, observe), async () => profiles);
+  const apiPeru = createProviderLookup(undefined, async dni => ({ kind: 'found', identity: {
+    dni, names: 'Paciente Ficticio', surnames: 'Api Ejemplo',
+  } }));
+  const { app, closeDatabase } = createApp((dni, observe, selection) =>
+    (selection?.provider === 'apiperu' ? apiPeru : dni === endpointDni ? endpoint : legacy)(dni, observe, selection), async () => profiles);
   const pool = createDatabasePool();
   const prefix = 't008-' + randomBytes(8).toString('hex');
   const password = randomBytes(16).toString('hex');
@@ -97,6 +102,22 @@ test('T008: pacientes, permisos, procedencia e integridad', { timeout: 15000 }, 
     assert.deepEqual(simulated.body, { profiles });
   }
   assert.equal((await request(base + '/preview', 'POST', sessions[0], { dni: '0000000x', scope: 'profiles' })).status, 400);
+  assert.equal((await request(base + '/preview', 'POST', sessions[0], { dni: '00000006', provider: 'otro' })).status, 400);
+  const secondary = { dni: '00000006', scope: 'identity', provider: 'apiperu' };
+  const lookup = await request(base + '/preview', 'POST', sessions[0], secondary);
+  assert.equal(lookup.body.identity.source, 'apiperu');
+  assert.equal(lookup.body.identity.cached, false);
+  assert.equal((await request(base + '/preview', 'POST', sessions[0], secondary)).body.identity.cached, true);
+  const registered = await request(base, 'POST', sessions[0], {
+    ...lookup.body.identity.identity, identityProof: lookup.body.identity.proof, birthDate: '1990-01-01', sex: 'F', severity: 'Leve',
+  });
+  if (registered.status === 201) ids.push(registered.body.patient.id);
+  assert.equal(registered.status, 201);
+  assert.equal(registered.body.patient.identitySource, 'apiperu');
+  const events = await pool.query("SELECT identity_trace, reference FROM siae_hra.audit_events WHERE identity_trace->>'attempted' = 'apiperu'");
+  assert.ok(events.rows.some(row => row.identity_trace.cached && /^[0-9a-f]{64}$/.test(row.reference)));
+  assert.ok(!JSON.stringify(events.rows).includes(secondary.dni));
+
   const identityOnly = await request(base + '/preview', 'POST', sessions[0], { dni: endpointDni, scope: 'identity' });
   assert.equal(identityOnly.body.identity.source, 'endpoint');
   assert.equal('profiles' in identityOnly.body, false);

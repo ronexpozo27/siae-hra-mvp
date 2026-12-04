@@ -36,12 +36,13 @@ Ejecutar una tarea por vez y registrar evidencia. De T006 a T015 usar solo la ra
 - Evidencia local: `npm run verify` pasó con 18 pruebas. Chrome verificó el alta y listado. Las cuentas de los tres roles iniciaron sesión. PostgreSQL rechazó duplicados, conservó un administrador ante bajas concurrentes y revocó las sesiones al cambiar rol o contraseña, desactivar o eliminar.
 
 ## T007 — Identidad por DNI
-- [ ] Endpoint.pe como principal con autocompletado de nombres y apellidos; nacimiento y sexo obligatorios de ingreso manual; respaldo secuencial pendiente.
-- Aceptación: Validación con stubs de consulta, procedencia, integración con Pacientes, deduplicación y errores. Prueba privada de Endpoint.pe por parte del titular tras revisar las condiciones. Integrar y validar el proveedor de respaldo.
+- [x] Endpoint.pe como principal y ApiPeruDev como respaldo secuencial o consulta directa. Autocompletado de nombres y apellidos con nacimiento y sexo obligatorios de ingreso manual.
+- Aceptación: consultas LIVE directas de ambos proveedores confirmadas por el titular. Respaldo secuencial, procedencia, integración con Pacientes, deduplicación y errores verificados con stubs.
 - Evidencia local: `npm.cmd run verify` aprobó 35 pruebas. Chrome comprobó el autocompletado y los campos manuales vacíos y obligatorios. Las pruebas de API confirmaron la procedencia persistente, el cambio a manual tras editar apellidos, los errores diferenciados, la deduplicación y los resultados simulados de seguro e historial.
 - Evidencia LIVE privada: el titular confirmó que la consulta desde Pacientes autocompletó correctamente nombres y apellidos con Endpoint.pe. No se registraron datos personales.
 - Verificación posterior: se restauraron la URL del simulador local, el Bearer compartido y el secreto para derivar `subjectKey` en el entorno privado. Las consultas con un DNI ficticio devolvieron HTTP 200 en ambos servicios, con historial disponible y seguro sin datos, de forma estable al repetirlas. `npm.cmd run verify` aprobó las 35 pruebas sin consultas a Endpoint.pe.
-- Pendiente: integrar y validar el segundo proveedor. LIVE se mantiene deshabilitado por defecto.
+- LIVE se mantiene deshabilitado por defecto.
+- Evidencia de ApiPeruDev: los stubs cubren contrato, selección, respaldo y errores. `npm.cmd run verify` aprobó 40 pruebas, incluidas caché Redis, origen persistente, auditoría y formulario en Chrome. El titular confirmó que la consulta LIVE directa de ApiPeruDev funcionó desde Registrar paciente en su entorno privado. Se registró únicamente el resultado de la validación.
 
 ## T008 — Pacientes
 - Mejora local: Seguro e Historial de solo lectura, con consulta automática en paralelo tras 300 ms e independiente de Endpoint.pe. `npm.cmd run verify`: 35 pruebas aprobadas, incluida la renderización en Chrome, los estados y el descarte de respuestas obsoletas.

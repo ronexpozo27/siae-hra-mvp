@@ -29,7 +29,15 @@
           <tr>
             <td>{{ row.timestamp | date:'dd/MM/yyyy HH:mm:ss':'UTC' }}</td>
             <td class="audit-key">{{ row.username ?? row.actorId ?? 'Anónimo' }}</td><td>{{ row.role ? roles[row.role] : 'Sin sesión' }}</td>
-            <td>{{ moduleLabels[row.module] }}</td><td>{{ actions[row.action] }}</td><td class="audit-key">{{ row.reference ?? '—' }}</td>
+            <td>{{ moduleLabels[row.module] }}</td><td>{{ actions[row.action] }}
+              @if (row.identityTrace; as trace) {
+                <small>{{ trace.selected === 'endpoint' ? 'Endpoint.pe' : 'ApiPeruDev' }} →
+                  {{ trace.attempted === 'endpoint' ? 'Endpoint.pe' : 'ApiPeruDev' }} · {{ trace.outcome }}
+                  @if (trace.fallback) { · Respaldo }
+                  @if (trace.cached) { · Caché }
+                </small>
+              }
+            </td><td class="audit-key">{{ row.reference ?? '—' }}</td>
             <td>{{ outcomes[row.outcome] }}</td><td class="audit-key">{{ row.correlationId }}</td>
           </tr>
         } @empty { @if (!busy() && !error()) { <tr><td colspan="8">No hay registros.</td></tr> } }

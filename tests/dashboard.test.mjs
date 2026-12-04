@@ -328,6 +328,8 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         `);
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#patient-dni"))'), 'formulario de pacientes');
         assert.equal(await ui.evaluate('Boolean(document.querySelector("#patient-condition"))'), false);
+        assert.deepEqual(await ui.evaluate('Array.from(document.querySelector("#patient-identity-provider").options, option => option.value)'), ['endpoint', 'apiperu']);
+        assert.equal(await ui.evaluate('document.querySelector("#patient-identity-provider").value'), 'endpoint');
         const setDni = value => ui.evaluate(
           '(() => { const input = document.querySelector("#patient-dni"); input.value = '
           + JSON.stringify(value) + '; input.dispatchEvent(new Event("input", { bubbles: true })); })()',
@@ -360,6 +362,16 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           const field = document.querySelector(selector);
           return field.required && !field.value;
         })`), true);
+        assert.deepEqual(profileCalls, ['00000001']);
+        await ui.evaluate(`(() => {
+          const selector = document.querySelector('#patient-identity-provider');
+          selector.value = 'apiperu';
+          selector.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+        await waitFor(() => ui.evaluate('document.querySelector("#patient-names").value === ""'), 'cambio de proveedor limpia autocompletado');
+        assert.deepEqual(await profileValues(), ['Sanitas EPS', 'Disponible']);
+        await ui.evaluate('document.querySelector("#patient-lookup").click()');
+        await waitFor(() => ui.evaluate('document.querySelector(".patients-panel").textContent.includes("no está configurado")'), 'proveedor secundario deshabilitado');
         assert.deepEqual(profileCalls, ['00000001']);
         await setDni('00000003');
         await waitFor(() => profileCalls.includes('00000003'), 'inicio de consulta que quedará obsoleta');

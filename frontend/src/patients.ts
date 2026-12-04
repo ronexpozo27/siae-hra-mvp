@@ -2,6 +2,7 @@ import { UiIcon } from './ui-icon';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import type { ProviderSelection } from '../../backend/src/identity/selection';
 import type { Identity } from '../../backend/src/identity/provider';
 import type { Profiles } from '../../backend/src/patients/types';
 import type { ClinicalHistory } from '../../backend/src/services/types';
@@ -12,6 +13,7 @@ type Patient = Identity & { id: string; phone: string | null; severity: string; 
 type Preview = { identity: {
   identity?: Pick<Identity, 'dni' | 'names' | 'surnames'> & Partial<Pick<Identity, 'birthDate' | 'sex'>>;
   simulated?: boolean; source?: string; proof?: string; error?: string; status?: number;
+  provider?: string; cached?: boolean; fallback?: boolean;
 } };
 type Mode = 'create' | 'list' | 'detail' | 'edit';
 
@@ -23,11 +25,14 @@ export class PatientsComponent {
   private currentDni = '';
   private profileTimer?: ReturnType<typeof setTimeout>;
   private profileRequest?: AbortController;
-  private lastLookup?: { dni: string; until: number };
+
   private filters: Record<string, string> = {};
   readonly mode = signal<Mode>('create');
   readonly selected = signal<Patient | null>(null);
   readonly rows = signal<Patient[]>([]);
+  readonly identityProvider = signal<ProviderSelection>('endpoint');
+  readonly draftNames = signal('');
+  readonly draftSurnames = signal('');
   readonly preview = signal<Preview | null>(null);
   readonly draftInsurance = signal<Profiles['insurance'] | null>(null);
   readonly draftHistory = signal<Profiles['hc'] | null>(null);
@@ -51,7 +56,7 @@ export class PatientsComponent {
 
   changeDni(dni: string): void {
     if (dni === this.currentDni) return;
-    this.resetPreview();
+    this.resetPreview(true);
     this.currentDni = dni;
     if (!/^[0-9]{8}$/.test(dni)) return;
     this.profilesPending.set(true);
@@ -93,8 +98,9 @@ export class PatientsComponent {
     this.notice.set('');
   }
 
-  resetPreview(): void {
-    this.sequence++;
+  resetPreview(keepSelection = false): void {
+    this.clearIdentity(keepSelection);
+    if (!keepSelection) this.identityProvider.set('endpoint');
     this.currentDni = '';
     clearTimeout(this.profileTimer);
     this.profileRequest?.abort();
@@ -102,34 +108,53 @@ export class PatientsComponent {
     this.draftInsurance.set(null);
     this.draftHistory.set(null);
     this.profilesPending.set(false);
-    this.preview.set(null);
-    this.previewMessage.set('');
-    this.lookingUp.set(false);
-    this.namesEdited.set(false);
-    this.lastLookup = undefined;
     this.clinicalHistory.set(null);
   }
 
+  private clearIdentity(keepManual: boolean): void {
+    this.sequence++;
+    this.preview.set(null);
+    this.previewMessage.set('');
+    this.lookingUp.set(false);
+    if (!keepManual || !this.namesEdited()) {
+      this.draftNames.set('');
+      this.draftSurnames.set('');
+      this.namesEdited.set(false);
+    }
+  }
+
+  selectIdentityProvider(provider: string): void {
+    if ((provider !== 'endpoint' && provider !== 'apiperu') || provider === this.identityProvider()) return;
+    this.identityProvider.set(provider);
+    this.clearIdentity(true);
+  }
+
+  editName(field: 'names' | 'surnames', value: string): void {
+    (field === 'names' ? this.draftNames : this.draftSurnames).set(value);
+    this.namesEdited.set(true);
+  }
+
   async lookup(dni: string): Promise<void> {
-    if (!/^[0-9]{8}$/.test(dni) || this.lookingUp()
-      || (this.lastLookup?.dni === dni && this.lastLookup.until > Date.now())) return;
+    if (!/^[0-9]{8}$/.test(dni) || this.lookingUp()) return;
     const seq = ++this.sequence;
     this.lookingUp.set(true);
     this.previewMessage.set('Consultando nombres y apellidos…');
     try {
-      const response = await fetch('/api/v1/patients/preview', this.options('POST', { dni, scope: 'identity' }));
+      const response = await fetch('/api/v1/patients/preview', this.options('POST', { dni, scope: 'identity', provider: this.identityProvider() }));
       if (seq !== this.sequence) return;
       if (response.status === 401) { await this.returnToLogin(); return; }
       if (!response.ok) throw new Error();
       const result = await response.json() as Preview;
       if (seq !== this.sequence) return;
       this.preview.set(result);
-      this.namesEdited.set(false);
-      if (result.identity.proof || result.identity.status === 404) this.lastLookup = { dni, until: Date.now() + 9 * 60000 };
+      if (!this.namesEdited() && result.identity.identity) {
+        this.draftNames.set(result.identity.identity.names);
+        this.draftSurnames.set(result.identity.identity.surnames);
+      }
       this.previewMessage.set(result.identity.simulated ? 'Datos ficticios del stub. Identidad sin verificar.'
-        : result.identity.error ?? (result.identity.source === 'endpoint'
-          ? 'Completa la fecha de nacimiento y el sexo manualmente.'
-          : 'Identidad obtenida del proveedor.'));
+        : result.identity.error ?? (this.namesEdited()
+          ? 'Consulta completada. Se conservaron los datos ingresados manualmente.'
+          : 'Completa la fecha de nacimiento y el sexo manualmente.'));
     } catch {
       if (seq === this.sequence) {
         this.previewMessage.set('No se pudo completar la consulta. Puedes reintentar o registrar los datos manualmente.');
@@ -198,10 +223,11 @@ export class PatientsComponent {
   }
 
   nameOrigin(source?: string): string {
-    if (source === 'endpoint') return 'Nombres y apellidos consultados en Endpoint.pe';
+    if (source === 'apiperu') return 'Origen de identidad: ApiPeruDev';
+    if (source === 'endpoint') return 'Origen de identidad: Endpoint.pe';
     if (source === 'stub' || source === 'endpoint-stub') return 'Nombres y apellidos simulados';
     if (source === 'A' || source === 'B') return 'Nombres y apellidos consultados (registro anterior)';
-    return 'Nombres y apellidos de ingreso manual';
+    return 'Origen de identidad: Registro manual';
   }
 
   async remove(patient: Patient): Promise<void> {

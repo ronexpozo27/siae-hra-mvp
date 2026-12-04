@@ -21,4 +21,5 @@ export type AuditRow = {
   id: string; timestamp: string; actorId: string | null; username: string | null;
   role: Role | null; module: AuditModule; action: AuditAction; reference: string | null;
   outcome: AuditOutcome; correlationId: string;
+  identityTrace?: { selected: string; attempted: string; outcome: string; cached: boolean; fallback: boolean };
 };

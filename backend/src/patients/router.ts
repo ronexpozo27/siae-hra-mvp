@@ -2,12 +2,13 @@ import express, { Router, type ErrorRequestHandler, type Response } from 'expres
 import type { Pool, PoolClient } from 'pg';
 import type { SessionUser } from '../access/modules';
 import { requestHasTrustedOrigin } from '../auth/router';
+import { validProvider } from '../identity/selection';
 import type { createIdentityLookup } from '../identity/lookup';
 import { normalize, object, validDni, type Identity, type IdentityNames } from '../identity/provider';
 import { issueProof, proofSource } from './identity-proof';
 import { patientProfile, type createPatientProfiles } from './profiles';
 import type { createSimulatorClient } from '../services/client';
-import { auditIdentityProvider, auditOutcome, auditQuery, auditReference, httpAuditOutcome } from '../audit/recorder';
+import { auditIdentityProvider, auditIdentityTrace, auditOutcome, auditQuery, auditReference, httpAuditOutcome } from '../audit/recorder';
 
 const severities = ['Leve', 'Medio', 'Grave'];
 const conditions = ['Internado', 'En alta'];
@@ -120,7 +121,8 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
   });
 
   router.post('/preview', async (request, response) => {
-    const { dni: input, scope = 'all' } = body(request.body, ['dni', 'scope']);
+    const { dni: input, scope = 'all', provider: selected = 'endpoint' } = body(request.body, ['dni', 'scope', 'provider']);
+    if (!validProvider(selected)) throw new PatientError(400, 'Proveedor de identidad inválido.');
     const dni = dniValue(input);
     if (scope === 'insurance' || scope === 'hc') {
       const profile = await patientProfile(simulator, scope, dni);
@@ -133,7 +135,9 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
       return;
     }
     if (scope !== 'identity' && scope !== 'all') throw new PatientError(400, 'Alcance de consulta inválido.');
-    const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome));
+    const result = await lookup(dni, (provider, outcome) => auditIdentityProvider(response, dni, provider, outcome), {
+      provider: selected, observe: trace => auditIdentityTrace(response, dni, trace),
+    });
     auditOutcome(response, httpAuditOutcome(result.status, true));
     const payload = object(result.body);
     const identity = payload?.identity as IdentityNames | undefined;
@@ -142,10 +146,12 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
     const actor = response.locals.user as SessionUser;
     const source = provider === 'endpoint' ? (simulated ? 'endpoint-stub' : 'endpoint') : simulated ? 'stub' : provider;
     const proof = result.status === 200 && identity && (source === 'stub' || source === 'A' || source === 'B'
-      || source === 'endpoint' || source === 'endpoint-stub')
+      || source === 'endpoint' || source === 'endpoint-stub' || source === 'apiperu')
       ? issueProof(actor.id, identity, source) : undefined;
+    const metadata = { selected, provider, fallback: payload?.fallback === true, cached: payload?.cached === true };
     response.json({
-      identity: proof ? { identity, simulated, proof, source } : { status: result.status, error: payload?.error ?? 'Identidad no disponible.' },
+      identity: proof ? { ...metadata, identity, simulated, proof, source }
+        : { ...metadata, status: result.status, error: payload?.error ?? 'Identidad no disponible.' },
       ...(scope === 'all' ? { profiles: await profiled(response, dni) } : {}),
     });
   });

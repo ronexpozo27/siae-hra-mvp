@@ -54,7 +54,7 @@ export function auditRouter(pool: Pool): Router {
     const limit = number(input.limit, 20, 100);
     const { rows } = await pool.query<AuditRow>(`
       SELECT a.id, a.occurred_at AS timestamp, a.actor_id AS "actorId", u.username, a.role, a.module, a.action,
-        a.reference, a.outcome, a.correlation_id AS "correlationId"
+        a.reference, a.outcome, a.identity_trace AS "identityTrace", a.correlation_id AS "correlationId"
       FROM siae_hra.audit_events a LEFT JOIN siae_hra.users u ON u.id = a.actor_id AND u.username !~ '[0-9]{8}'
       WHERE ($1::text IS NULL OR a.module = $1) AND ($2::text IS NULL OR a.role = $2)
         AND ($3::text IS NULL OR a.action = $3) AND ($4::text IS NULL OR a.outcome = $4)
