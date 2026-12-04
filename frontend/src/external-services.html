@@ -7,7 +7,7 @@
     <button type="button" (click)="show('records')" [class.secondary]="view() !== 'records'" [disabled]="busy()">Gestionar registros</button>
   </div>
   @if (!clinicalHistory(result() ?? undefined)) {
-    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : service === 'lab' ? 'Datos simulados de laboratorio. Sin validez clínica.' : service === 'img' ? 'Imágenes de referencia académica ajenas al paciente consultado. Sin validez clínica.' : 'Datos simulados para el MVP académico.' }}</p>
+    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : service === 'lab' ? 'Datos simulados de laboratorio. Sin validez clínica.' : service === 'img' ? 'Imágenes de referencia académica ajenas al paciente consultado. Sin validez clínica.' : 'Afiliación simulada y cobertura referencial. Consulta la fuente oficial para conocer las condiciones.' }}</p>
   }
   @switch (view()) {
     @case ('query') {
@@ -43,6 +43,17 @@
           <app-clinical-history [profile]="history" />
         } @else if (labPanel(result); as panel) {
           <app-lab-results [panel]="panel" />
+        } @else if (insuranceData(result); as insurance) {
+          @if (insurance.uninsured) { <p role="status">Sin seguro</p> }
+          @else {
+            <h3>{{ insurance.plan?.name ?? insurance.insurer }}</h3>
+            <p>Afiliación simulada · Disponible @if (insurance.plan; as plan) { · {{ plan.code }} }</p>
+            @if (insurance.plan; as plan) {
+              <p>{{ plan.kind }}. {{ plan.description }}</p>
+              <p>{{ plan.coverage }}</p>
+              <a [href]="plan.sourceUrl" target="_blank" rel="noopener noreferrer">Fuente oficial</a>
+            } @else { <p>Registro anterior sin plan específico identificado.</p> }
+          }
         } @else if (result.available) {
           @if (service === 'lab') { <p>Registro sintético anterior sin panel LAB-SIM asociado.</p> }
           <div class="users-table">
@@ -57,7 +68,6 @@
           </div>
         } @else { <p role="status">No disponible</p> }
       }
-      @if (service === 'insurance') { <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small> }
     }
     @case ('recent') {
       <h2>Últimas 10 búsquedas realizadas</h2>
@@ -113,6 +123,7 @@
 <dialog #editor class="external-editor" (cancel)="$event.preventDefault(); close()" aria-labelledby="external-title">
   @if (edited(); as edited) {
     @if (service === 'img') { <p class="notice">Imágenes de referencia académica ajenas al paciente consultado. Sin validez clínica.</p> }
+    @if (service === 'insurance') { <p class="notice">Afiliación simulada y cobertura referencial.</p> }
     @if (service === 'lab') { <p class="notice">Datos simulados de laboratorio. Sin validez clínica.</p> }
     <h2 id="external-title">{{ edited.mode === 'read' ? 'Detalle' : edited.mode === 'create' ? 'Nuevo registro' : 'Editar registro' }}</h2>
     <form #editorForm (submit)="save($event)">
@@ -139,6 +150,30 @@
           <app-clinical-history [profile]="history" />
         } @else if (edited.mode === 'read' && labPanel(edited.record); as panel) {
           <app-lab-results [panel]="panel" />
+        } @else if (available() && service === 'insurance') {
+          @let insurance = insuranceData(edited.record);
+          @if (edited.mode === 'read') {
+            <p>{{ insurance?.plan?.name ?? insurance?.insurer }}</p>
+            @if (insurance?.plan; as plan) {
+              <p>{{ plan.code }} · {{ plan.kind }}</p>
+              <p>{{ plan.coverage }}</p>
+              <a [href]="plan.sourceUrl" target="_blank" rel="noopener noreferrer">Fuente oficial</a>
+            }
+          } @else {
+            <div class="users-fields"><div>
+              <label for="insurance-code">Seguro</label>
+              <select id="insurance-code" name="insurance-code" required>
+                <option value="">Selecciona un seguro</option>
+                @if (insurance && !insurance.plan && !insurance.uninsured) {
+                  <option value="legacy" selected>{{ insurance.insurer }} (registro anterior)</option>
+                }
+                @for (plan of plans(); track plan.code) {
+                  <option [value]="plan.code" [selected]="plan.code === insurance?.plan?.code">{{ plan.name }}</option>
+                }
+                <option value="SEG-011" [selected]="insurance?.uninsured === true">Sin seguro</option>
+              </select>
+            </div></div>
+          }
         } @else if (available()) {
           @for (row of entries(); track $index; let i = $index) {
             <div class="users-fields">

@@ -6,7 +6,7 @@ import { auditOutcome, auditReference } from '../audit/recorder';
 import { object, validDni } from '../identity/provider';
 import { createSimulatorClient, recordId, SimulatorError, subjectKey } from './client';
 import type { Consultation, ImageResult, Outcome, Profile, Service, SimulatedRecord } from './types';
-import { isImageModality, parseProfile, readImageModalities } from './validation';
+import { insuranceWrite, isImageModality, parseProfile, readImageModalities } from './validation';
 
 const outcomes: Outcome[] = ['Disponible', 'No disponible', 'Error de integración'];
 const consultationColumns = `c.id, c.created_at AS "createdAt", p.dni,
@@ -155,6 +155,10 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
     response.set('Cache-Control', 'private, no-store').type('png').send(bytes);
   });
 
+  if (service === 'insurance') router.get('/catalog', async (_request, response) => {
+    response.json({ plans: await client.insuranceCatalog() });
+  });
+
   router.get('/records', async (_request, response) => {
     const records = await client.list(service);
     const documents = records.length ? await registeredDocuments() : new Map();
@@ -163,7 +167,8 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
   router.post('/records', async (request, response) => {
     const json = input(request.body, ['dni', 'available', 'data', ...(service === 'img' ? ['modality'] : [])]);
     const document = dni(json.dni);
-    const profile = parseProfile(service, json.available, json.data === undefined ? null : json.data, true);
+    const data = json.data ?? null;
+    const profile = service === 'insurance' ? insuranceWrite(json.available, data) : parseProfile(service, json.available, data, true);
     if (!profile) throw new SimulatorError(400);
     const documents = await registeredDocuments();
     const modality = json.modality;
@@ -178,7 +183,8 @@ export function serviceRouter(pool: Pool, service: Service, client: ReturnType<t
   });
   router.patch('/records/:id', async (request, response) => {
     const json = input(request.body, ['available', 'data']);
-    const profile = parseProfile(service, json.available, json.data === undefined ? null : json.data, true);
+    const data = json.data ?? null;
+    const profile = service === 'insurance' ? insuranceWrite(json.available, data) : parseProfile(service, json.available, data, true);
     if (!profile) throw new SimulatorError(400);
     const documents = await registeredDocuments();
     response.json(present(await client.manage(service, request.params.id, 'PATCH', profile), documents));

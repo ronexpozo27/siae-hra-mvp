@@ -1,5 +1,5 @@
 import { object } from '../identity/provider';
-import { catalog, imageModalities, type ImageModality, type ProfileInput, type Service } from './types';
+import { catalog, imageModalities, type ImageModality, type InsurancePlan, type ProfileInput, type Service } from './types';
 
 const groups = {
   hc: { key: 'attentions', fields: ['type'] },
@@ -76,6 +76,21 @@ function validImageReference(value: unknown): boolean {
   return parts[1] === image.dataset && /^IMG-SIM-(00[1-9]|0[1-6][0-9]|07[0-5])$/.test(image.code);
 }
 
+export function validInsurancePlan(value: unknown): value is InsurancePlan {
+  const plan = object(value);
+  if (!plan || typeof plan.code !== 'string' || !/^SEG-(00[1-9]|010)$/.test(plan.code)
+    || typeof plan.sourceUrl !== 'string' || !['name', 'kind', 'description', 'coverage'].every(key =>
+      typeof plan[key] === 'string' && !!plan[key].trim() && plan[key].length <= 400)) return false;
+  try { return new URL(plan.sourceUrl).protocol === 'https:'; } catch { return false; }
+}
+
+export function insuranceWrite(available: unknown, value: unknown) {
+  const data = object(value);
+  if (available === true && data && Object.keys(data).length === 1 && typeof data.code === 'string'
+    && /^SEG-(00[1-9]|01[01])$/.test(data.code)) return { available: true as const, data: { code: data.code } };
+  return parseProfile('insurance', available, value, true);
+}
+
 export function parseProfile<S extends Service>(service: S, available: unknown, input: unknown, strict = false): ProfileInput<S> | undefined {
   if (available === false && input === null) return { available: false, data: null };
   const data = object(input);
@@ -83,13 +98,16 @@ export function parseProfile<S extends Service>(service: S, available: unknown, 
   const detailed = service === 'hc' && !strict && Object.hasOwn(data, 'summary');
   const labPanel = service === 'lab' && !strict && Object.hasOwn(data, 'panel');
   const image = service === 'img' && !strict && Object.hasOwn(data, 'image');
-  if (Object.keys(data).length !== (detailed || labPanel || image ? 2 : 1)) return;
+  const insuranceDetails = service === 'insurance' && !strict && (Object.hasOwn(data, 'plan') || Object.hasOwn(data, 'uninsured'));
+  if (Object.keys(data).length !== (detailed || labPanel || image || insuranceDetails ? 2 : 1)) return;
+  if (insuranceDetails && !(Object.hasOwn(data, 'plan') ? validInsurancePlan(data.plan)
+    : data.uninsured === true && data.insurer === 'Sin seguro')) return;
   if (image && !validImageReference(data.image)) return;
   if (labPanel && !validLabPanel(data.panel)) return;
   const validText = (field: keyof typeof catalog, value: unknown) => typeof value === 'string'
     && (strict ? (catalog[field] as readonly string[]).includes(value) : !!value.trim() && value.length <= 160);
   if (service === 'insurance') {
-    if (!validText('insurer', data.insurer)) return;
+    if (!text(data.insurer)) return;
   } else {
     const { key, fields } = groups[service as keyof typeof groups];
     const entries = data[key];

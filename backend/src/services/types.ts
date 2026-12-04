@@ -2,7 +2,6 @@ export const services = ['hc', 'lab', 'img', 'insurance'] as const;
 export type Service = typeof services[number];
 
 export const catalog = {
-  insurer: ['SIS', 'EsSalud', 'MAPFRE', 'Pacífico', 'Rímac', 'La Positiva', 'Sanitas', 'Otra'],
   type: ['Evaluación simulada', 'Control simulado', 'Seguimiento simulado'],
   exam: ['Hemograma simulado', 'Panel simulado de laboratorio'],
   result: ['Resultado ficticio A', 'Resultado ficticio B'],
@@ -45,11 +44,17 @@ export type ImageReference = {
   asset: string;
 };
 
+export type InsurancePlan = {
+  code: string; name: string; kind: string; description: string; coverage: string; sourceUrl: string;
+};
+export type InsuranceData = { insurer: string; plan?: InsurancePlan; uninsured?: true };
+export type ProfileWrite = ProfileInput | { available: true; data: { code: string } };
+
 export type ServiceData = {
   hc: ClinicalHistory;
   lab: { results: { date: string; exam: string; result: string; status: 'disponible' }[]; panel?: LabPanel };
   img: { reports: { date: string; study: string; report: string }[]; image?: ImageReference };
-  insurance: { insurer: string };
+  insurance: InsuranceData;
 };
 
 export type ProfileInput<S extends Service = Service> =

@@ -5,14 +5,15 @@ import { requestHasTrustedOrigin } from '../auth/router';
 import type { createIdentityLookup } from '../identity/lookup';
 import { normalize, object, validDni, type Identity, type IdentityNames } from '../identity/provider';
 import { issueProof, proofSource } from './identity-proof';
-import type { createPatientProfiles } from './profiles';
+import { patientProfile, type createPatientProfiles } from './profiles';
+import type { createSimulatorClient } from '../services/client';
 import { auditIdentityProvider, auditOutcome, auditQuery, auditReference, httpAuditOutcome } from '../audit/recorder';
 
 const severities = ['Leve', 'Medio', 'Grave'];
 const conditions = ['Internado', 'En alta'];
 const fields = ['names', 'surnames', 'birthDate', 'sex', 'phone', 'severity'];
 const table = 'siae_hra.patients';
-const columns = 'id, dni, names, surnames, birth_date::text AS "birthDate", sex, phone, severity, condition, identity_source AS "identitySource", verified_at AS "verifiedAt"';
+const columns = 'id, dni, names, surnames, birth_date::text AS "birthDate", sex, phone, severity, condition, identity_source AS "identitySource", insurance_at_registration AS "insuranceAtRegistration", verified_at AS "verifiedAt"';
 const visibleId = 'WHERE id = $1 AND deleted_at IS NULL';
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const pageSize = 20;
@@ -61,7 +62,7 @@ async function assertNoDependencies(client: PoolClient, id: string): Promise<voi
   if (activeRequests.rowCount) throw new PatientError(409, 'El paciente tiene registros vinculados.');
 }
 
-export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdentityLookup>, profiles: ReturnType<typeof createPatientProfiles>): Router {
+export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdentityLookup>, profiles: ReturnType<typeof createPatientProfiles>, simulator: ReturnType<typeof createSimulatorClient>): Router {
   const router = Router();
   async function profiled(response: Response, dni: string) {
     const result = await profiles(dni);
@@ -121,6 +122,12 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
   router.post('/preview', async (request, response) => {
     const { dni: input, scope = 'all' } = body(request.body, ['dni', 'scope']);
     const dni = dniValue(input);
+    if (scope === 'insurance' || scope === 'hc') {
+      const profile = await patientProfile(simulator, scope, dni);
+      auditQuery(response, scope, 'automatic_query', profile.status === 'error' ? 'integration_error' : profile.status, dni);
+      response.json({ profile });
+      return;
+    }
     if (scope === 'profiles') {
       response.json({ profiles: await profiled(response, dni) });
       return;
@@ -155,11 +162,14 @@ export function patientsRouter(pool: Pool, lookup: ReturnType<typeof createIdent
     const { identity, phone, severity } = parsePatient(input, dni);
     const actor = response.locals.user as SessionUser;
     const source = proofSource(input.identityProof, actor.id, identity) ?? 'manual';
+    const insurance = await patientProfile(simulator, 'insurance', dni);
+    auditQuery(response, 'insurance', 'automatic_query', insurance.status === 'error' ? 'integration_error' : insurance.status, dni);
+    const insuranceAtRegistration = { ...insurance, consultedAt: new Date().toISOString() };
     const { rows: [patient] } = await pool.query<Patient>(`
-      INSERT INTO ${table} (dni, names, surnames, birth_date, sex, phone, severity, identity_source, verified_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 IN ('A','B') THEN now() ELSE NULL END)
+      INSERT INTO ${table} (dni, names, surnames, birth_date, sex, phone, severity, identity_source, verified_at, insurance_at_registration)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 IN ('A','B') THEN now() ELSE NULL END, $9)
       RETURNING ${columns}
-    `, [dni, identity.names, identity.surnames, identity.birthDate, identity.sex, phone, severity, source]);
+    `, [dni, identity.names, identity.surnames, identity.birthDate, identity.sex, phone, severity, source, insuranceAtRegistration]);
     auditReference(response, patient.id);
     response.status(201).json({ patient });
   });

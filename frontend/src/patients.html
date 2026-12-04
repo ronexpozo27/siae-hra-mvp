@@ -60,6 +60,9 @@
         <div><dt>Seguro simulado</dt><dd>{{ insurance(patient.profiles) }}</dd></div>
         <div><dt>Historial clínico simulado</dt><dd>{{ history(patient.profiles) }}</dd></div>
       </dl>
+      @if (patient.insuranceAtRegistration; as snapshot) {
+        <p>Seguro guardado al registrar el paciente ({{ snapshot.consultedAt | date:'dd/MM/yyyy HH:mm' }}): {{ insuranceName(snapshot) }}.</p>
+      }
       <p>{{ nameOrigin(patient.identitySource) }}.
         @if (patient.identitySource !== 'stub' && patient.identitySource !== 'A' && patient.identitySource !== 'B') {
           Fecha de nacimiento y sexo de ingreso manual.
@@ -95,15 +98,19 @@
             @for (condition of conditions; track condition) { <option [value]="condition" [selected]="condition === patient.condition">{{ condition }}</option> }
           </select></div>
         }
-        @let profile = selected()?.profiles ?? profiles();
-        @let pending = profilesLoading() ? 'Consultando' : 'Pendiente de consulta';
+        @let insurance = selected()?.profiles?.insurance ?? draftInsurance();
+        @let hc = selected()?.profiles?.hc ?? draftHistory();
+        @let pending = profilesPending() ? 'Consultando' : 'Pendiente de consulta';
         <div><label for="patient-insurance">Seguro (simulado)</label>
-          <input id="patient-insurance" [value]="profile ? insurance(profile) : pending" readonly aria-live="polite">
+          <input id="patient-insurance" [value]="insurance ? insuranceName(insurance) : pending" readonly aria-live="polite">
+          @if (insurance?.status === 'available' && !insurance.data.uninsured) {
+            <p id="patient-insurance-coverage">Disponible (simulado). {{ insurance.data.plan?.coverage ?? 'Sin cobertura referencial para este registro anterior.' }}</p>
+          }
         </div>
         <div><label for="patient-history">Historial clínico (simulado)</label>
-          <input id="patient-history" [value]="profile ? history(profile) : pending" readonly aria-live="polite">
-          @if (profile && profile.hc.status === 'available') {
-            <div class="users-actions"><button id="patient-history-open" type="button" class="secondary" (click)="showHistory(profile)">Ver historial</button></div>
+          <input id="patient-history" [value]="hc ? (hc.status === 'available' ? 'Disponible' : hc.status === 'absent' ? 'No disponible' : 'Error de conexión o respuesta') : pending" readonly aria-live="polite">
+          @if (hc?.status === 'available') {
+            <div class="users-actions"><button id="patient-history-open" type="button" class="secondary" (click)="showHistoryResult(hc)">Ver historial</button></div>
           }
         </div>
       </div>

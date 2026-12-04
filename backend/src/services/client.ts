@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { object, validDni } from '../identity/provider';
-import { imageModalities, type ImageModality, type ImageResult, type Profile, type ProfileInput, type Service } from './types';
-import { imageAsset, isImageModality, parseProfile } from './validation';
+import { imageModalities, type ImageModality, type ImageResult, type Profile, type ProfileWrite, type InsurancePlan, type Service } from './types';
+import { imageAsset, isImageModality, parseProfile, validInsurancePlan } from './validation';
 import { isOrderStatus, type Destination, type OrderStatus } from '../orders/types';
 import type { PharmacyChange, PharmacyFields } from '../pharmacy/types';
 import { cloudRunIdentity } from './cloud-run-identity';
@@ -105,6 +105,11 @@ export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) 
   }
 
   return {
+    async insuranceCatalog(): Promise<InsurancePlan[]> {
+      const result = object(await request('insurance', '/catalog', 'GET'));
+      if (result?.simulated !== true || !Array.isArray(result.plans) || !result.plans.every(validInsurancePlan)) throw new SimulatorError();
+      return result.plans;
+    },
     async image(name: string): Promise<Buffer> {
       if (!imageAsset.test(name)) throw new SimulatorError(404);
       const bytes = await request('img', '/assets/' + name, 'GET', undefined, undefined, true);
@@ -135,12 +140,12 @@ export function createSimulatorClient(fetcher = fetch, metadataFetcher = fetch) 
       if (result?.simulated !== true || !Array.isArray(result.records)) throw new SimulatorError();
       return result.records.map(value => record(service, value));
     },
-    async create(service: Service, dni: string, input: ProfileInput, modality?: ImageModality): Promise<RemoteRecord> {
+    async create(service: Service, dni: string, input: ProfileWrite, modality?: ImageModality): Promise<RemoteRecord> {
       const key = subjectKey(dni);
       if (!key) throw new SimulatorError();
       return record(service, await request(service, '/records', 'POST', { ...input, subjectKey: key, ...(modality ? { modality } : {}) }));
     },
-    async manage(service: Service, id: string, method: 'GET' | 'PATCH' | 'DELETE', input?: ProfileInput): Promise<RemoteRecord> {
+    async manage(service: Service, id: string, method: 'GET' | 'PATCH' | 'DELETE', input?: ProfileWrite): Promise<RemoteRecord> {
       if (!recordId.test(id)) throw new SimulatorError(400);
       return record(service, await request(service, '/records/' + id, method, input));
     },

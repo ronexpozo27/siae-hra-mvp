@@ -323,3 +323,7 @@ ejecuta las migraciones con `node dist/backend/migrate.js`.
 
 Recursos, comandos y activación reservada para T016 en
 [Preparación de Cloud Run](deploy/README.md).
+
+## Seguros simulados
+
+La API del monolito expone `GET /api/v1/services/insurance/catalog`. El formulario de Pacientes consulta `POST /api/v1/patients/preview` con `scope: "insurance"` independientemente de identidad e historial. Al registrar se almacena una instantánea fechada del resultado, separada de la consulta actual.

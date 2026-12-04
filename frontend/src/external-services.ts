@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { modules } from '../../backend/src/access/modules';
-import { catalog, imageModalities, type ImageModality, type ImageResult, type ClinicalHistory, type ImageReference, type LabPanel, type ServiceData, type Consultation, type Outcome, type Profile, type Service, type SimulatedRecord } from '../../backend/src/services/types';
+import { catalog, imageModalities, type ImageModality, type ImageResult, type InsuranceData, type InsurancePlan, type ClinicalHistory, type ImageReference, type LabPanel, type ServiceData, type Consultation, type Outcome, type Profile, type Service, type SimulatedRecord } from '../../backend/src/services/types';
 import { ClinicalHistoryComponent } from './clinical-history';
 import { ImageStudyComponent } from './image-study';
 import { LabResultsComponent } from './lab-results';
@@ -21,7 +21,7 @@ const layouts: Record<Service, { key: string; fields: Field[] }> = {
     date, { key: 'study', label: 'Estudio', options: catalog.study },
     { key: 'report', label: 'Informe ficticio', options: catalog.report },
   ] },
-  insurance: { key: '', fields: [{ key: 'insurer', label: 'Aseguradora', options: catalog.insurer }] },
+  insurance: { key: '', fields: [{ key: 'insurer', label: 'Aseguradora' }] },
 };
 type Entry = Record<string, string>;
 type View = 'query' | 'recent' | 'records';
@@ -54,6 +54,7 @@ export class ExternalServicesComponent {
   readonly selectedModalities = signal<ImageModality[]>([]);
   readonly imageResults = signal<ImageResult[]>([]);
   readonly consultations = signal<Consultation[]>([]);
+  readonly plans = signal<InsurancePlan[]>([]);
   readonly records = signal<SimulatedRecord[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
@@ -75,10 +76,14 @@ export class ExternalServicesComponent {
     if (this.service === 'img' && profile?.available) return (profile.data as ServiceData['img']).image;
   }
 
+  insuranceData(profile?: Profile): InsuranceData | undefined {
+    if (this.service === 'insurance' && profile?.available) return profile.data as InsuranceData;
+  }
+
   rows(profile: Profile): Entry[] {
     if (!profile.available) return [];
     const data = profile.data as Record<string, unknown>;
-    return this.layout.key ? data[this.layout.key] as Entry[] : [profile.data as Entry];
+    return this.layout.key ? data[this.layout.key] as Entry[] : [{ insurer: this.insuranceData(profile)?.plan?.name ?? String(data['insurer']) }];
   }
 
   async show(view: View): Promise<void> {
@@ -134,6 +139,11 @@ export class ExternalServicesComponent {
   async editRecord(mode: 'read' | 'edit' | 'create', id?: string): Promise<void> {
     const record = id ? await this.request<SimulatedRecord>('/records/' + id) : undefined;
     if (id && !record) return;
+    if (this.service === 'insurance' && mode !== 'read') {
+      const catalog = await this.request<{ plans: InsurancePlan[] }>('/catalog');
+      if (!catalog) return;
+      this.plans.set(catalog.plans);
+    }
     this.edited.set({ type: 'record', mode, record });
     this.available.set(record?.available ?? true);
     this.entries.set(record?.available ? this.rows(record) : [{}]);
@@ -172,7 +182,10 @@ export class ExternalServicesComponent {
     } else {
       const available = this.available();
       const rows = this.formEntries(form);
-      const data = !available ? null : this.layout.key ? { [this.layout.key]: rows } : rows[0];
+      const code = form.get('insurance-code');
+      const data = !available ? null : this.service === 'insurance'
+        ? (code === 'legacy' ? { insurer: this.insuranceData(edited.record)?.insurer } : { code })
+        : this.layout.key ? { [this.layout.key]: rows } : rows[0];
       saved = edited.record
         ? await this.request('/records/' + edited.record.id, 'PATCH', { available, data })
         : await this.request('/records', 'POST', { dni: form.get('dni'), available, data, ...(this.service === 'img' ? { modality: form.get('modality') } : {}) });

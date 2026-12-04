@@ -63,13 +63,10 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
     rx: { code: 'IMG-SIM-051', dataset: 'pneumoniamnist', asset: 'pneumoniamnist-001.png' },
     rm: { code: 'RM-SIM-001', dataset: 'figshare-brain-mri', asset: 'rm-sim-001.png' },
   };
-  const { app, closeDatabase } = createApp(undefined, async dni => {
-    profileCalls.push(dni);
-    if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
-    if (dni !== '00000001' && dni !== '00000003') return { insurance: { status: 'absent' }, hc: { status: 'error' } };
-    return { insurance: { status: 'available', data: { insurer: 'Sanitas' } },
-      hc: { status: 'available', data: clinicalHistory } };
-  }, {
+  const plan = { code: 'SEG-009', name: 'Sanitas EPS', kind: 'EPS', description: 'Plan de prueba',
+    coverage: 'Cobertura referencial de prueba', sourceUrl: 'https://www.gob.pe/' };
+  const { app, closeDatabase } = createApp(undefined, undefined, {
+    insuranceCatalog: async () => [plan],
     list: async () => [],
     queryImages: async (_dni, modalities) => modalities.map(modality => ({
       modality, available: true, simulated: true, version: 1, data: {
@@ -78,11 +75,23 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
       },
     })),
     image: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jkXQAAAAASUVORK5CYII=', 'base64'),
-    query: async (service, dni) => service === 'hc' && dni === '00000001'
-      ? { available: true, simulated: true, version: 1, data: clinicalHistory }
-      : service === 'lab' && dni === '00000011'
-        ? { available: true, simulated: true, version: 1, data: { panel: labPanel, results: [] } }
-        : { available: false, simulated: true, version: 1, data: null },
+    query: async (service, dni) => {
+      if (service === 'insurance') {
+        profileCalls.push(dni);
+        if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
+        if (dni === '00000001' || dni === '00000003') {
+          return { available: true, simulated: true, version: 1, data: { insurer: 'Sanitas EPS', plan } };
+        }
+      }
+      if (service === 'hc') {
+        if (dni === '00000002') throw Error('HC no disponible temporalmente');
+        if (dni === '00000001' || dni === '00000003') {
+          return { available: true, simulated: true, version: 1, data: clinicalHistory };
+        }
+      }
+      if (service === 'lab' && dni === '00000011') return { available: true, simulated: true, version: 1, data: { panel: labPanel, results: [] } };
+      return { available: false, simulated: true, version: 1, data: null };
+    },
   });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
@@ -201,7 +210,7 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         for (const path of ['/historial-clinico', '/laboratorio', '/imagenes', '/seguros']) {
           await navigate(path);
           await waitFor(() => ui.evaluate(
-            'Boolean(document.querySelector("#service-dni")) && /Datos simulados|Sin validez cl.nica/.test(document.querySelector(".external-panel").textContent)',
+            'Boolean(document.querySelector("#service-dni")) && /Datos simulados|Sin validez cl.nica|Afiliaci.n simulada/.test(document.querySelector(".external-panel").textContent)',
           ), 'consulta externa en ' + path);
         }
         await ui.evaluate(`
@@ -216,8 +225,15 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
             .find(button => button.textContent.includes('Nuevo registro')).click()
         `);
         await waitFor(() => ui.evaluate(
-          'Boolean(document.querySelector("dialog[open] #record-dni")) && document.querySelector("dialog").textContent.includes("Aseguradora")',
+          'Boolean(document.querySelector("dialog[open] #record-dni")) && document.querySelector("dialog").textContent.includes("Sanitas EPS")',
         ), 'formulario de seguro simulado');
+        await ui.evaluate('document.querySelector("dialog[open] button[type=button]").click()');
+        await ui.evaluate('document.querySelector(".external-panel > .users-actions > button").click()');
+        await waitFor(() => ui.evaluate('!document.querySelector("dialog[open]") && Boolean(document.querySelector("#service-dni"))'), 'formulario Seguros');
+        await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = "00000001"; field.form.requestSubmit(); })()');
+        await waitFor(() => ui.evaluate('document.querySelector(".external-panel a")?.href === "https://www.gob.pe/"'), 'fuente oficial de la cobertura');
+        assert.ok(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("Cobertura referencial de prueba")'));
+        profileCalls.length = 0;
         await navigate('/usuarios');
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#users-password"))'), 'formulario de usuarios');
         const fixture = 't006-ui-' + randomBytes(8).toString('hex');
@@ -280,8 +296,10 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         await setDni('00000002');
         await setDni('00000001');
         await waitFor(async () => (await profileValues())[0] === 'Consultando', 'estado de consulta del formulario');
-        await waitFor(async () => (await profileValues())[0] === 'Sanitas', 'consulta automática de perfiles');
-        assert.deepEqual(await profileValues(), ['Sanitas', 'Disponible']);
+        await waitFor(async () => (await profileValues())[0] === 'Sanitas EPS', 'consulta automática de perfiles');
+        await waitFor(async () => (await profileValues())[1] === 'Disponible', 'estado independiente de HC');
+        assert.deepEqual(await profileValues(), ['Sanitas EPS', 'Disponible']);
+        assert.ok(await ui.evaluate('document.querySelector("#patient-insurance-coverage").textContent.includes("Cobertura referencial")'));
         assert.deepEqual(profileCalls, ['00000001']);
         await ui.evaluate('document.querySelector("#patient-history-open").click()');
         await waitFor(() => ui.evaluate('document.querySelector(".patients-panel").textContent.includes("Control simulado")'), 'detalle de historial');
