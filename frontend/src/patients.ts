@@ -1,17 +1,20 @@
+import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Identity } from '../../backend/src/identity/provider';
-import type { Profiles, Attention } from '../../backend/src/patients/types';
+import type { Profiles } from '../../backend/src/patients/types';
+import type { ClinicalHistory } from '../../backend/src/services/types';
+import { ClinicalHistoryComponent } from './clinical-history';
 import { SessionService } from './session.service';
 
-type Patient = Identity & { id: string; phone: string | null; severity: string; condition: string; identitySource: string; profiles: Profiles };
+type Patient = Identity & { id: string; phone: string | null; severity: string; condition: string; identitySource: string; profiles: Profiles; insuranceAtRegistration?: Profiles['insurance'] & { consultedAt: string } };
 type Preview = { identity: {
   identity?: Pick<Identity, 'dni' | 'names' | 'surnames'> & Partial<Pick<Identity, 'birthDate' | 'sex'>>;
   simulated?: boolean; source?: string; proof?: string; error?: string; status?: number;
 } };
 type Mode = 'create' | 'list' | 'detail' | 'edit';
 
-@Component({ templateUrl: './patients.html' })
+@Component({ templateUrl: './patients.html', imports: [ClinicalHistoryComponent, DatePipe] })
 export class PatientsComponent {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
@@ -25,15 +28,16 @@ export class PatientsComponent {
   readonly selected = signal<Patient | null>(null);
   readonly rows = signal<Patient[]>([]);
   readonly preview = signal<Preview | null>(null);
-  readonly profiles = signal<Profiles | null>(null);
-  readonly profilesLoading = signal(false);
+  readonly draftInsurance = signal<Profiles['insurance'] | null>(null);
+  readonly draftHistory = signal<Profiles['hc'] | null>(null);
+  readonly profilesPending = signal(false);
   readonly previewMessage = signal('');
   readonly lookingUp = signal(false);
   readonly namesEdited = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
-  readonly attentions = signal<Attention[]>([]);
+  readonly clinicalHistory = signal<ClinicalHistory | null>(null);
   readonly page = signal(1);
   readonly hasMore = signal(false);
   readonly levels = ['Leve', 'Medio', 'Grave'];
@@ -48,30 +52,34 @@ export class PatientsComponent {
     this.resetPreview();
     this.currentDni = dni;
     if (!/^[0-9]{8}$/.test(dni)) return;
-    this.profilesLoading.set(true);
+    this.profilesPending.set(true);
     this.profileTimer = setTimeout(() => void this.lookupProfiles(dni), 300);
   }
 
   private async lookupProfiles(dni: string): Promise<void> {
     const controller = new AbortController();
     this.profileRequest = controller;
+    await Promise.all([
+      this.lookupProfile(dni, 'insurance', controller.signal, value => this.draftInsurance.set(value)),
+      this.lookupProfile(dni, 'hc', controller.signal, value => this.draftHistory.set(value)),
+    ]);
+    if (!controller.signal.aborted) this.profileRequest = undefined;
+  }
+
+  private async lookupProfile<K extends keyof Profiles>(dni: string, scope: K, signal: AbortSignal,
+    publish: (value: Profiles[K]) => void): Promise<void> {
     try {
       const response = await fetch('/api/v1/patients/preview', {
-        ...this.options('POST', { dni, scope: 'profiles' }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        ...this.options('POST', { dni, scope }), cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
       });
-      if (controller.signal.aborted) return;
+      if (signal.aborted) return;
       if (response.status === 401) { await this.returnToLogin(); return; }
       if (!response.ok) throw new Error();
-      const result = await response.json() as { profiles: Profiles };
-      if (!controller.signal.aborted) this.profiles.set(result.profiles);
+      const result = await response.json() as { profile: Profiles[K] };
+      if (!signal.aborted) publish(result.profile);
     } catch {
-      if (!controller.signal.aborted) this.profiles.set({ insurance: { status: 'error' }, hc: { status: 'error' } });
-    } finally {
-      if (!controller.signal.aborted) {
-        this.profilesLoading.set(false);
-        this.profileRequest = undefined;
-      }
+      if (!signal.aborted) publish({ status: 'error' });
     }
   }
 
@@ -89,14 +97,15 @@ export class PatientsComponent {
     clearTimeout(this.profileTimer);
     this.profileRequest?.abort();
     this.profileRequest = undefined;
-    this.profiles.set(null);
-    this.profilesLoading.set(false);
+    this.draftInsurance.set(null);
+    this.draftHistory.set(null);
+    this.profilesPending.set(false);
     this.preview.set(null);
     this.previewMessage.set('');
     this.lookingUp.set(false);
     this.namesEdited.set(false);
     this.lastLookup = undefined;
-    this.attentions.set([]);
+    this.clinicalHistory.set(null);
   }
 
   async lookup(dni: string): Promise<void> {
@@ -148,7 +157,7 @@ export class PatientsComponent {
   }
 
   async load(page: number): Promise<void> {
-    this.attentions.set([]);
+    this.clinicalHistory.set(null);
     const found = await this.request<{ patients: Patient[]; hasMore: boolean }>('/search', 'POST', { ...this.filters, page });
     this.rows.set(found?.patients ?? []);
     this.hasMore.set(found?.hasMore ?? false);
@@ -202,9 +211,13 @@ export class PatientsComponent {
     }
   }
 
-  insurance(profiles: Profiles): string {
-    return profiles.insurance.status === 'available' ? profiles.insurance.data.insurer
-      : profiles.insurance.status === 'absent' ? 'No disponible' : 'Error de conexión o respuesta';
+  insurance({ insurance }: Profiles): string {
+    return this.insuranceName(insurance);
+  }
+
+  insuranceName(insurance: Profiles['insurance']): string {
+    return insurance.status === 'available' ? insurance.data.plan?.name ?? insurance.data.insurer
+      : insurance.status === 'absent' ? 'No disponible' : 'Error de conexión o respuesta';
   }
 
   history(profiles: Profiles): string {
@@ -213,7 +226,11 @@ export class PatientsComponent {
   }
 
   showHistory(profiles: Profiles): void {
-    this.attentions.set(profiles.hc.status === 'available' ? profiles.hc.data.attentions : []);
+    this.showHistoryResult(profiles.hc);
+  }
+
+  showHistoryResult(hc: Profiles['hc']): void {
+    this.clinicalHistory.set(hc.status === 'available' ? hc.data : null);
   }
 
   private async returnToLogin(): Promise<void> {

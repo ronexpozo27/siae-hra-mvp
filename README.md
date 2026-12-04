@@ -225,6 +225,12 @@ datos. Los fallos de conexión o respuesta se muestran por separado.
 
 ## Consultas externas de T009
 
+Historial clínico muestra el mismo perfil que **Ver historial** en Pacientes, con código sintético, grupo y Rh, alergias, revisiones, medicaciones ficticias y antecedentes. La consulta acepta cualquier DNI válido de ocho dígitos y utiliza exclusivamente el simulador. Los registros anteriores sin resumen ampliado siguen mostrando sus revisiones. Los datos carecen de validez clínica.
+
+Laboratorio consulta cualquier DNI válido y presenta los perfiles de catálogo en cinco tablas, identificados como datos sintéticos sin validez clínica. Los registros anteriores de origen confirmado como automático reciben un panel LAB-SIM. Si se conserva un registro sin panel, la consulta identifica su formato anterior.
+
+Imágenes muestra informes simulados con referencias académicas MedMNIST+ y Figshare cuando el perfil tiene una imagen asignada. Indica un DNI válido y selecciona de una a cuatro modalidades. La consulta conserva una imagen distinta por modalidad para ese DNI. El PNG se solicita a través del monolito con sesión y se mantiene la atribución CC BY 4.0. La imagen de referencia del catálogo no corresponde al DNI consultado y carece de validez clínica en el sistema.
+
 Historial clínico, Laboratorio, Imágenes y Seguros ofrecen una consulta por
 DNI, las últimas diez consultas por servicio y la gestión de perfiles
 simulados. Los tres roles tienen acceso. El monolito usa la configuración
@@ -317,3 +323,7 @@ ejecuta las migraciones con `node dist/backend/migrate.js`.
 
 Recursos, comandos y activación reservada para T016 en
 [Preparación de Cloud Run](deploy/README.md).
+
+## Seguros simulados
+
+La API del monolito expone `GET /api/v1/services/insurance/catalog`. El formulario de Pacientes consulta `POST /api/v1/patients/preview` con `scope: "insurance"` independientemente de identidad e historial. Al registrar se almacena una instantánea fechada del resultado, separada de la consulta actual.

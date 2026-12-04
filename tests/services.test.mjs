@@ -27,6 +27,10 @@ function simulatorStub() {
     const empty = { available: false, data: null };
     if (resource === 'query') {
       const { available, data, version } = stored.get(key) ?? { ...empty, version: 1 };
+      if (service === 'img') {
+        const image = { code: 'IMG-SIM-026', dataset: 'breastmnist', asset: 'breastmnist-001.png' };
+        return json({ results: input.modalities.map(modality => ({ modality, available, data: available ? { ...data, image } : null, version, simulated: true })) });
+      }
       return json({ available, data, version });
     }
     if (options.method === 'POST') {
@@ -68,7 +72,8 @@ test('T009: consultas, historial, permisos y CRUD con el contrato REST', { timeo
     if (options.body) {
       const body = JSON.parse(options.body);
       assert.equal('dni' in body, false);
-      if (url.pathname.endsWith('/query')) assert.deepEqual(body, { subjectKey: expectedKey });
+      if (url.pathname.endsWith('/query')) assert.deepEqual(body, url.pathname.endsWith('/img/query')
+        ? { subjectKey: expectedKey, modalities: ['eco'] } : { subjectKey: expectedKey });
       else if (options.method === 'POST') assert.equal(body.subjectKey, expectedKey);
     }
     return unavailable ? new Response(null, { status: 503 }) : transport(url, options);
@@ -153,7 +158,7 @@ test('T009: consultas, historial, permisos y CRUD con el contrato REST', { timeo
   const ids = {};
   for (const [service, data] of Object.entries(profiles)) {
     const base = root(service);
-    const added = await hit(base + '/records', 'POST', { dni, available: true, data });
+    const added = await hit(base + '/records', 'POST', { dni, available: true, data, ...(service === 'img' ? { modality: 'eco' } : {}) });
     assert.equal(added.code, 201);
     assert.equal(added.body.simulated, true);
     assert.equal(added.body.dni, dni);
@@ -161,9 +166,18 @@ test('T009: consultas, historial, permisos y CRUD con el contrato REST', { timeo
     ids[service] = added.body.id;
     assert.ok((await hit(base + '/records')).body.records.some(row => row.id === added.body.id));
     assert.deepEqual((await hit(base + '/records/' + added.body.id)).body, added.body);
-    const first = await hit(base + '/query', 'POST', { dni });
-    assert.deepEqual(first.body, { available: true, data, simulated: true, version: added.body.version, patient: 'Paciente Ficticio' });
-    assert.deepEqual((await hit(base + '/query', 'POST', { dni })).body, first.body);
+    const query = service === 'img' ? { dni, modalities: ['eco'] } : { dni };
+    const first = await hit(base + '/query', 'POST', query);
+    if (service === 'img') {
+      for (const body of [{ dni }, { dni, modalities: [] }, { dni, modalities: ['bad'] }]) {
+        assert.equal((await hit(base + '/query', 'POST', body)).code, 400);
+      }
+      assert.deepEqual(first.body.results[0].data.reports, data.reports);
+      assert.equal(first.body.results[0].data.image.dataset, 'breastmnist');
+      assert.equal(first.body.results[0].modality, 'eco');
+      assert.equal('subjectKey' in first.body.results[0], false);
+    } else assert.deepEqual(first.body, { available: true, data, simulated: true, version: added.body.version, patient: 'Paciente Ficticio' });
+    assert.deepEqual((await hit(base + '/query', 'POST', query)).body, first.body);
   }
   const insurancePath = root('insurance') + '/records/' + ids.insurance;
   const changed = await hit(insurancePath, 'PATCH', { available: true, data: { insurer: 'Pacífico' } });
@@ -174,9 +188,9 @@ test('T009: consultas, historial, permisos y CRUD con el contrato REST', { timeo
   assert.equal((await hit(root('img') + '/records/' + ids.img, 'DELETE')).body.available, false);
   assert.equal((await hit(root('img') + '/records/' + ids.img)).code, 404);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const empty = await hit(root('img') + '/query', 'POST', { dni });
+    const empty = await hit(root('img') + '/query', 'POST', { dni, modalities: ['eco'] });
     assert.equal(empty.code, 200);
-    assert.equal(empty.body.available, false);
+    assert.equal(empty.body.results[0].available, false);
   }
 
   const hc = root('hc');

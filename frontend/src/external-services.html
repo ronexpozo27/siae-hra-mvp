@@ -6,17 +6,56 @@
     <button type="button" (click)="show('recent')" [class.secondary]="view() !== 'recent'" [disabled]="busy()">Últimas 10 consultas</button>
     <button type="button" (click)="show('records')" [class.secondary]="view() !== 'records'" [disabled]="busy()">Gestionar registros</button>
   </div>
-  <p class="notice">Datos simulados para el MVP académico.</p>
+  @if (!clinicalHistory(result() ?? undefined)) {
+    <p class="notice">{{ service === 'hc' ? 'Historiales completamente sintéticos. Sin validez clínica.' : service === 'lab' ? 'Datos simulados de laboratorio. Sin validez clínica.' : service === 'img' ? 'Imágenes de referencia académica ajenas al paciente consultado. Sin validez clínica.' : 'Afiliación simulada y cobertura referencial. Consulta la fuente oficial para conocer las condiciones.' }}</p>
+  }
   @switch (view()) {
     @case ('query') {
-      <form (submit)="search($event)">
+      <form #searchForm (submit)="search($event)">
         <label for="service-dni">DNI del paciente</label>
-        <input id="service-dni" name="dni" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric" placeholder="8 dígitos">
-        <div class="users-actions"><button type="submit" [disabled]="busy()">Buscar</button></div>
+        <input id="service-dni" name="dni" #document required pattern="[0-9]{8}" maxlength="8" inputmode="numeric" placeholder="8 dígitos"
+          [readOnly]="service === 'img' && busy()" (input)="imageResults.set([])">
+        @if (service === 'img') {
+          <fieldset class="image-modalities" [disabled]="busy()">
+            <legend>Modalidades</legend>
+            <label><input type="checkbox" #all [checked]="selectedModalities().length === imageOptions.length"
+              [indeterminate]="selectedModalities().length > 0 && selectedModalities().length < imageOptions.length"
+              (change)="selectAllImages(all.checked)">Seleccionar todos</label>
+            @for (modality of imageOptions; track modality) {
+              <label><input type="checkbox" #option [checked]="selectedModalities().includes(modality)"
+                (change)="setModality(modality, option.checked)">{{ imageModalities[modality].label }}</label>
+            }
+          </fieldset>
+        }
+        <div class="users-actions">
+          <button type="submit" [disabled]="busy() || (service === 'img' && (!document.validity.valid || !selectedModalities().length))">Buscar</button>
+          @if (service === 'img') { <button type="button" class="secondary" [disabled]="busy()" (click)="clearImages(searchForm)">Limpiar</button> }
+        </div>
       </form>
+      @for (study of imageResults(); track study.modality) {
+        @if (study.available && study.data.image; as image) {
+          <app-image-study [image]="image" [date]="study.data.reports[0]?.date ?? ''" />
+        } @else { <p role="status">{{ imageModalities[study.modality].label }} · No disponible</p> }
+      }
       @if (result(); as result) {
-        <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2>
-        @if (result.available) {
+        @if (service === 'insurance') { <h2>{{ result.patient ?? 'Paciente no registrado' }}</h2> }
+        @if (clinicalHistory(result); as history) {
+          <app-clinical-history [profile]="history" />
+        } @else if (labPanel(result); as panel) {
+          <app-lab-results [panel]="panel" />
+        } @else if (insuranceData(result); as insurance) {
+          @if (insurance.uninsured) { <p role="status">Sin seguro</p> }
+          @else {
+            <h3>{{ insurance.plan?.name ?? insurance.insurer }}</h3>
+            <p>Afiliación simulada · Disponible @if (insurance.plan; as plan) { · {{ plan.code }} }</p>
+            @if (insurance.plan; as plan) {
+              <p>{{ plan.kind }}. {{ plan.description }}</p>
+              <p>{{ plan.coverage }}</p>
+              <a [href]="plan.sourceUrl" target="_blank" rel="noopener noreferrer">Fuente oficial</a>
+            } @else { <p>Registro anterior sin plan específico identificado.</p> }
+          }
+        } @else if (result.available) {
+          @if (service === 'lab') { <p>Registro sintético anterior sin panel LAB-SIM asociado.</p> }
           <div class="users-table">
             <table>
               <thead><tr>@for (field of layout.fields; track field.key) { <th>{{ field.label }}</th> }</tr></thead>
@@ -29,7 +68,6 @@
           </div>
         } @else { <p role="status">No disponible</p> }
       }
-      <small>Para pruebas, usa los DNI ficticios 00000001 o 00000002.</small>
     }
     @case ('recent') {
       <h2>Últimas 10 búsquedas realizadas</h2>
@@ -57,11 +95,12 @@
       <div class="users-actions"><button type="button" (click)="editRecord('create')" [disabled]="busy()">Nuevo registro</button></div>
       <div class="users-table">
         <table>
-          <thead><tr><th>DNI</th>@for (field of layout.fields; track field.key) { <th>{{ field.label }}</th> }<th>Disponibilidad</th><th>Versión</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>DNI</th>@if (service === 'img') { <th>Modalidad</th> }@for (field of layout.fields; track field.key) { <th>{{ field.label }}</th> }<th>Disponibilidad</th><th>Versión</th><th>Acciones</th></tr></thead>
           <tbody>
             @for (record of records(); track record.id) {
               <tr>
                 <td>{{ record.dni ?? '—' }}</td>
+                @if (service === 'img') { <td>{{ record.modality ? imageModalities[record.modality].label : 'Registro anterior' }}</td> }
                 @for (field of layout.fields; track field.key) {
                   <td>@for (row of rows(record); track $index) { <div>{{ row[field.key] }}</div> } @empty { — }</td>
                 }
@@ -72,7 +111,7 @@
                   <button type="button" class="danger" (click)="remove('records', record.id)" [disabled]="busy()">Eliminar</button>
                 </div></td>
               </tr>
-            } @empty { @if (!busy() && !error()) { <tr><td [attr.colspan]="layout.fields.length + 4">No hay registros.</td></tr> } }
+            } @empty { @if (!busy() && !error()) { <tr><td [attr.colspan]="layout.fields.length + (service === 'img' ? 5 : 4)">No hay registros.</td></tr> } }
           </tbody>
         </table>
       </div>
@@ -83,22 +122,59 @@
 </section>
 <dialog #editor class="external-editor" (cancel)="$event.preventDefault(); close()" aria-labelledby="external-title">
   @if (edited(); as edited) {
+    @if (service === 'img') { <p class="notice">Imágenes de referencia académica ajenas al paciente consultado. Sin validez clínica.</p> }
+    @if (service === 'insurance') { <p class="notice">Afiliación simulada y cobertura referencial.</p> }
+    @if (service === 'lab') { <p class="notice">Datos simulados de laboratorio. Sin validez clínica.</p> }
     <h2 id="external-title">{{ edited.mode === 'read' ? 'Detalle' : edited.mode === 'create' ? 'Nuevo registro' : 'Editar registro' }}</h2>
     <form #editorForm (submit)="save($event)">
       @if (edited.type === 'record') {
         <div class="users-fields">
           @if (edited.mode === 'create') {
             <div><label for="record-dni">DNI del paciente</label><input id="record-dni" name="dni" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric"></div>
+            @if (service === 'img') {
+              <div><label for="record-modality">Modalidad</label><select id="record-modality" name="modality" required>
+                @for (modality of imageOptions; track modality) { <option [value]="modality">{{ imageModalities[modality].label }}</option> }
+              </select></div>
+            }
           } @else {
             <div><strong>DNI del paciente</strong><p>{{ edited.record?.dni ?? '—' }}</p></div>
           }
+          @if (edited.mode === 'read' && imageReference(edited.record); as image) { <app-image-study [image]="image" /> }
           <div><label for="record-availability">Disponibilidad</label>
             <select id="record-availability" #availability (change)="available.set(availability.value === 'true')" [disabled]="edited.mode === 'read'">
               <option value="true" [selected]="available()">Disponible</option><option value="false" [selected]="!available()">No disponible</option>
             </select>
           </div>
         </div>
-        @if (available()) {
+        @if (edited.mode === 'read' && clinicalHistory(edited.record); as history) {
+          <app-clinical-history [profile]="history" />
+        } @else if (edited.mode === 'read' && labPanel(edited.record); as panel) {
+          <app-lab-results [panel]="panel" />
+        } @else if (available() && service === 'insurance') {
+          @let insurance = insuranceData(edited.record);
+          @if (edited.mode === 'read') {
+            <p>{{ insurance?.plan?.name ?? insurance?.insurer }}</p>
+            @if (insurance?.plan; as plan) {
+              <p>{{ plan.code }} · {{ plan.kind }}</p>
+              <p>{{ plan.coverage }}</p>
+              <a [href]="plan.sourceUrl" target="_blank" rel="noopener noreferrer">Fuente oficial</a>
+            }
+          } @else {
+            <div class="users-fields"><div>
+              <label for="insurance-code">Seguro</label>
+              <select id="insurance-code" name="insurance-code" required>
+                <option value="">Selecciona un seguro</option>
+                @if (insurance && !insurance.plan && !insurance.uninsured) {
+                  <option value="legacy" selected>{{ insurance.insurer }} (registro anterior)</option>
+                }
+                @for (plan of plans(); track plan.code) {
+                  <option [value]="plan.code" [selected]="plan.code === insurance?.plan?.code">{{ plan.name }}</option>
+                }
+                <option value="SEG-011" [selected]="insurance?.uninsured === true">Sin seguro</option>
+              </select>
+            </div></div>
+          }
+        } @else if (available()) {
           @for (row of entries(); track $index; let i = $index) {
             <div class="users-fields">
               @for (field of layout.fields; track field.key) {

@@ -13,6 +13,7 @@
           "builder": "@angular/build:application",
           "options": {
             "outputPath": "dist/frontend",
+            "outputHashing": "all",
             "index": "frontend/src/index.html",
             "browser": "frontend/src/main.ts",
             "tsConfig": "frontend/tsconfig.json",

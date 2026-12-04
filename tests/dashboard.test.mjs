@@ -37,13 +37,62 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
   const identities = [];
   const password = randomBytes(24).toString('hex');
   const profileCalls = [];
-  const { app, closeDatabase } = createApp(undefined, async dni => {
-    profileCalls.push(dni);
-    if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
-    if (dni !== '00000001' && dni !== '00000003') return { insurance: { status: 'absent' }, hc: { status: 'error' } };
-    return { insurance: { status: 'available', data: { insurer: 'Sanitas' } },
-      hc: { status: 'available', data: { attentions: [{ date: '2020-01-01', type: 'Control simulado' }] } } };
-  }, { list: async () => [] });
+  const clinicalHistory = {
+    attentions: [{ date: '2020-01-01', type: 'Control simulado' }],
+    summary: { code: 'HC-SIM-100', bloodGroup: 'AB', rh: '+', allergies: [],
+      reviewCount: 3, medications: [{ date: '2020-01-01', name: 'Producto ficticio A' }],
+      background: 'Antecedente ficticio de fractura antigua' },
+  };
+  const labPanel = { code: 'LAB-SIM-011', date: '2025-05-12', groups: [
+    { name: 'Hemograma', rows: [
+      { exam: 'Hemoglobina', result: '13.1', unit: 'g/dL' }, { exam: 'Hematocrito', result: '40', unit: '%' },
+      { exam: 'Leucocitos', result: '7000', unit: 'células/µL' }, { exam: 'Plaquetas', result: '250000', unit: 'células/µL' },
+    ] },
+    { name: 'Bioquímica', rows: ['Glucosa', 'Urea', 'Creatinina'].map(exam => ({ exam, result: '12', unit: 'mg/dL' })) },
+    { name: 'Perfil lipídico', rows: ['Colesterol total', 'HDL', 'LDL', 'Triglicéridos'].map(exam => ({ exam, result: '85', unit: 'mg/dL' })) },
+    { name: 'Coagulación', rows: [{ exam: 'Tiempo de protrombina', result: '12', unit: 's' }, { exam: 'INR', result: '1', unit: 'adimensional' }] },
+    { name: 'Examen de orina', rows: [
+      { exam: 'Color', result: 'Ámbar', unit: '' }, { exam: 'Aspecto', result: 'Transparente', unit: '' },
+      { exam: 'pH', result: '6', unit: 'adimensional' }, { exam: 'Proteínas', result: 'Negativo', unit: '' },
+      { exam: 'Glucosa', result: 'Negativo', unit: '' },
+    ] },
+  ] };
+  const imageReferences = {
+    tac: { code: 'IMG-SIM-001', dataset: 'organamnist', asset: 'organamnist-001.png' },
+    eco: { code: 'IMG-SIM-026', dataset: 'breastmnist', asset: 'breastmnist-001.png' },
+    rx: { code: 'IMG-SIM-051', dataset: 'pneumoniamnist', asset: 'pneumoniamnist-001.png' },
+    rm: { code: 'RM-SIM-001', dataset: 'figshare-brain-mri', asset: 'rm-sim-001.png' },
+  };
+  const plan = { code: 'SEG-009', name: 'Sanitas EPS', kind: 'EPS', description: 'Plan de prueba',
+    coverage: 'Cobertura referencial de prueba', sourceUrl: 'https://www.gob.pe/' };
+  const { app, closeDatabase } = createApp(undefined, undefined, {
+    insuranceCatalog: async () => [plan],
+    list: async () => [],
+    queryImages: async (_dni, modalities) => modalities.map(modality => ({
+      modality, available: true, simulated: true, version: 1, data: {
+        image: imageReferences[modality],
+        reports: [{ date: '2025-05-12', study: 'Estudio simulado', report: 'Informe ficticio A' }],
+      },
+    })),
+    image: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jkXQAAAAASUVORK5CYII=', 'base64'),
+    query: async (service, dni) => {
+      if (service === 'insurance') {
+        profileCalls.push(dni);
+        if (dni === '00000003') await new Promise(resolve => setTimeout(resolve, 600));
+        if (dni === '00000001' || dni === '00000003') {
+          return { available: true, simulated: true, version: 1, data: { insurer: 'Sanitas EPS', plan } };
+        }
+      }
+      if (service === 'hc') {
+        if (dni === '00000002') throw Error('HC no disponible temporalmente');
+        if (dni === '00000001' || dni === '00000003') {
+          return { available: true, simulated: true, version: 1, data: clinicalHistory };
+        }
+      }
+      if (service === 'lab' && dni === '00000011') return { available: true, simulated: true, version: 1, data: { panel: labPanel, results: [] } };
+      return { available: false, simulated: true, version: 1, data: null };
+    },
+  });
   const server = app.listen(0, '127.0.0.1');
   let chrome;
   context.after(async () => {
@@ -58,7 +107,9 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         await closeDatabase();
       } finally {
         try {
-          await pool.query('DELETE FROM siae_hra.users WHERE id = ANY($1::uuid[])', [identities.map(user => user.id)]);
+          const ids = identities.map(user => user.id);
+          await pool.query('DELETE FROM siae_hra.consultations WHERE actor_id = ANY($1::uuid[])', [ids]);
+          await pool.query('DELETE FROM siae_hra.users WHERE id = ANY($1::uuid[])', [ids]);
         } finally {
           await pool.end();
         }
@@ -159,7 +210,7 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         for (const path of ['/historial-clinico', '/laboratorio', '/imagenes', '/seguros']) {
           await navigate(path);
           await waitFor(() => ui.evaluate(
-            'Boolean(document.querySelector("#service-dni")) && document.querySelector(".external-panel").textContent.includes("Datos simulados")',
+            'Boolean(document.querySelector("#service-dni")) && /Datos simulados|Sin validez cl.nica|Afiliaci.n simulada/.test(document.querySelector(".external-panel").textContent)',
           ), 'consulta externa en ' + path);
         }
         await ui.evaluate(`
@@ -174,8 +225,15 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
             .find(button => button.textContent.includes('Nuevo registro')).click()
         `);
         await waitFor(() => ui.evaluate(
-          'Boolean(document.querySelector("dialog[open] #record-dni")) && document.querySelector("dialog").textContent.includes("Aseguradora")',
+          'Boolean(document.querySelector("dialog[open] #record-dni")) && document.querySelector("dialog").textContent.includes("Sanitas EPS")',
         ), 'formulario de seguro simulado');
+        await ui.evaluate('document.querySelector("dialog[open] button[type=button]").click()');
+        await ui.evaluate('document.querySelector(".external-panel > .users-actions > button").click()');
+        await waitFor(() => ui.evaluate('!document.querySelector("dialog[open]") && Boolean(document.querySelector("#service-dni"))'), 'formulario Seguros');
+        await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = "00000001"; field.form.requestSubmit(); })()');
+        await waitFor(() => ui.evaluate('document.querySelector(".external-panel a")?.href === "https://www.gob.pe/"'), 'fuente oficial de la cobertura');
+        assert.ok(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("Cobertura referencial de prueba")'));
+        profileCalls.length = 0;
         await navigate('/usuarios');
         await waitFor(() => ui.evaluate('Boolean(document.querySelector("#users-password"))'), 'formulario de usuarios');
         const fixture = 't006-ui-' + randomBytes(8).toString('hex');
@@ -238,11 +296,17 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
         await setDni('00000002');
         await setDni('00000001');
         await waitFor(async () => (await profileValues())[0] === 'Consultando', 'estado de consulta del formulario');
-        await waitFor(async () => (await profileValues())[0] === 'Sanitas', 'consulta automática de perfiles');
-        assert.deepEqual(await profileValues(), ['Sanitas', 'Disponible']);
+        await waitFor(async () => (await profileValues())[0] === 'Sanitas EPS', 'consulta automática de perfiles');
+        await waitFor(async () => (await profileValues())[1] === 'Disponible', 'estado independiente de HC');
+        assert.deepEqual(await profileValues(), ['Sanitas EPS', 'Disponible']);
+        assert.ok(await ui.evaluate('document.querySelector("#patient-insurance-coverage").textContent.includes("Cobertura referencial")'));
         assert.deepEqual(profileCalls, ['00000001']);
         await ui.evaluate('document.querySelector("#patient-history-open").click()');
         await waitFor(() => ui.evaluate('document.querySelector(".patients-panel").textContent.includes("Control simulado")'), 'detalle de historial');
+        const patientHistory = await ui.evaluate('document.querySelector("app-clinical-history").textContent');
+        for (const label of ['HC-SIM-100', 'AB+', 'Ninguna registrada', 'Producto ficticio A', 'fractura antigua', 'Sin validez clínica']) {
+          assert.ok(patientHistory.includes(label));
+        }
         await setDni('00000001');
         await waitFor(() => ui.evaluate('document.querySelector("#patient-lookup")?.disabled === false'), 'botón Consultar DNI');
         await ui.evaluate('document.querySelector("#patient-lookup").click()');
@@ -268,6 +332,55 @@ test('T005: dashboard y permisos con los tres roles en Chrome', { timeout: 90000
           'document.documentElement.scrollWidth === innerWidth && document.querySelector(".sidebar nav").scrollWidth > innerWidth',
         ));
         await ui.send('Emulation.clearDeviceMetricsOverride');
+        await navigate('/historial-clinico');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de historial');
+        await ui.evaluate(          '(() => { const field = document.querySelector("#service-dni"); field.value = "00000001"; field.form.requestSubmit(); })()',
+        );
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-clinical-history"))'), 'resultado del módulo de historial');
+        assert.equal(await ui.evaluate('document.querySelector("app-clinical-history").textContent'), patientHistory);
+        if (screenshots) {
+          const { data } = await ui.send('Page.captureScreenshot', { format: 'png' });
+          await writeFile(resolve(screenshots, 'historial-clinico.png'), Buffer.from(data, 'base64'));
+        }
+        await navigate('/laboratorio');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de Laboratorio');
+        await ui.evaluate('(() => { const field = document.querySelector("#service-dni"); field.value = "00000011"; field.form.requestSubmit(); })()');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("app-lab-results"))'), 'panel sintético de Laboratorio');
+        const panel = await ui.evaluate('document.querySelector("app-lab-results").textContent');
+        for (const label of ['LAB-SIM-011', '2025-05-12', 'Hematología', 'Hemoglobina', 'g/dL', 'Bioquímica', 'Perfil lipídico', 'Coagulación', 'Examen de orina']) {
+          assert.ok(panel.includes(label));
+        }
+        assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("Sin validez clínica")'), true);
+        assert.equal(await ui.evaluate('document.querySelectorAll("app-lab-results tbody tr").length'), 18);
+        assert.equal(await ui.evaluate('document.querySelector(".external-panel").textContent.includes("00000002")'), false);
+        await navigate('/imagenes');
+        await waitFor(() => ui.evaluate('Boolean(document.querySelector("#service-dni"))'), 'formulario de Imágenes');
+        const submit = 'document.querySelector("#service-dni").form.querySelector("button[type=submit]")';
+        const setImageDni = value => ui.evaluate('(() => { const f = document.querySelector("#service-dni"); f.value = '
+          + JSON.stringify(value) + '; f.dispatchEvent(new Event("input", { bubbles: true })); })()');
+        await setImageDni('00000011');
+        assert.equal(await ui.evaluate(submit + '.disabled'), true);
+        assert.equal(await ui.evaluate('document.querySelectorAll(".image-modalities input:checked").length'), 0);
+        await ui.evaluate('document.querySelector(".image-modalities input").click()');
+        await setImageDni('00000');
+        assert.equal(await ui.evaluate(submit + '.disabled'), true);
+        await setImageDni('00000011');
+        await waitFor(() => ui.evaluate(submit + '.disabled === false'), 'búsqueda de imágenes habilitada');
+        await ui.evaluate(submit + '.click()');
+        await waitFor(() => ui.evaluate('document.querySelectorAll("app-image-study").length === 4'), 'cuatro imágenes');
+        for (const [index, { code }] of Object.values(imageReferences).entries()) {
+          const study = 'document.querySelectorAll("app-image-study")[' + index + ']';
+          await waitFor(() => ui.evaluate(study + '.querySelector("figure img").naturalWidth > 0'), 'imagen de referencia cargada');
+          const reference = await ui.evaluate(study + '.textContent');
+          for (const label of [code, 'CC BY 4.0', 'No corresponde al DNI', '2025-05-12', 'Región anatómica']) assert.ok(reference.includes(label));
+          await ui.evaluate(study + '.querySelector("figure button").click()');
+          await waitFor(() => ui.evaluate(study + '.querySelector("dialog[open] img")?.naturalWidth > 0'), 'imagen ampliada');
+          assert.ok(await ui.evaluate(study + '.querySelector("dialog[open] img").getBoundingClientRect().width > 128'));
+          await ui.evaluate(study + '.querySelector("dialog button").click()');
+        }
+        await ui.evaluate('document.querySelector("#service-dni").form.querySelector("button[type=button]").click()');
+        await waitFor(() => ui.evaluate('!document.querySelector("#service-dni").value && !document.querySelector("app-image-study")'), 'formulario de imágenes limpio');
+        assert.equal(await ui.evaluate('document.querySelectorAll(".image-modalities input:checked").length'), 0);
       }
 
       await ui.evaluate('document.querySelector(".sidebar button").click()');

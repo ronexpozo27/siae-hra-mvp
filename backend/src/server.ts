@@ -65,7 +65,7 @@ export function createApp(lookup = configuredIdentityLookup(), profiles = create
   }
   app.use('/api/v1/users', usersRouter(database, sessions));
   app.use('/api/v1/identity', identityRouter(lookup));
-  app.use('/api/v1/patients', patientsRouter(database, lookup, profiles));
+  app.use('/api/v1/patients', patientsRouter(database, lookup, profiles, simulator));
   app.use('/api/v1/prescriptions', prescriptionsRouter(database));
   app.use('/api/v1/orders', ordersRouter(database, simulator));
   const pharmacy = pharmacyRouters(database, simulator);
