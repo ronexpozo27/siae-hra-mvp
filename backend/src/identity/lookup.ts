@@ -71,7 +71,11 @@ export function createEndpointLookup(provider: Provider<EndpointIdentity>, simul
 }
 
 export function authorizedPrivateDeployment(): boolean {
-  return process.env.NODE_ENV === 'production' && Boolean(process.env.K_SERVICE)
+  const supportedRuntime =
+    Boolean(process.env.K_SERVICE) || process.env.RENDER === 'true';
+
+  return process.env.NODE_ENV === 'production'
+    && supportedRuntime
     && process.env.IDENTITY_PRIVATE_DEPLOYMENT === 'true';
 }
 
